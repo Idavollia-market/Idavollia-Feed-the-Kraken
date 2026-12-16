@@ -1,0 +1,216 @@
+/**
+ * 《险恶疑航》面板通信与表单。每个 iframe 独立维护该席位的草稿和待确认请求。
+ */
+'use strict'
+
+const element = (id) => document.getElementById(id)
+const assetUrl = (id) => './assets/' + encodeURIComponent(id) + '.webp'
+const deck = element('deck')
+const drafts = new Map()
+let view
+let readOnly = true
+let requestId
+let sequence = 0
+let scheduler
+
+function node(tag, text, className) {
+  const item = document.createElement(tag)
+  if (text !== undefined) item.textContent = text
+  if (className) item.className = className
+  return item
+}
+
+function artwork(asset, alt = '') {
+  const image = node('img')
+  image.src = assetUrl(asset)
+  image.alt = alt
+  return image
+}
+
+function button(label, click, className) {
+  const item = node('button', label, className)
+  item.type = 'button'
+  item.addEventListener('click', click)
+  return item
+}
+
+function playerName(id) {
+  const seat = view.players.find((player) => player.actor_id === id)
+  return seat ? seat.seat_no + '号 ' + seat.display_name : id
+}
+
+function handCard(id) {
+  return view.private_state?.hand?.find((card) => card.card_id === id)
+}
+
+function feedback(message) {
+  const out = element('feedback')
+  out.hidden = !message
+  out.textContent = message || ''
+}
+
+function submit(kind, payload, phase) {
+  const current = view?.allowed_actions.find((action) => action.action_type === kind)
+  if (readOnly || requestId || view.phase_seq !== phase || !current) return
+  scheduler.preempt()
+  requestId = 'helm-' + ++sequence
+  feedback('')
+  parent.postMessage({ type: 'action_submit', request_id: requestId, action_type: kind, payload, expected_phase_seq: phase }, '*')
+  for (const control of element('controls').querySelectorAll('button, select, textarea')) control.disabled = true
+}
+
+function choiceLabel(field, value) {
+  if (field === 'voyage') return value === 'long' ? '长途航线' : '短途航线'
+  if (field === 'card_id') return handCard(value)?.face || '导航牌'
+  if (field === 'guns') return value + ' 枚'
+  return playerName(value)
+}
+
+function makeOrder(action) {
+  const kind = action.action_type
+  const phase = view.phase_seq
+  const properties = action.payload_schema.properties || {}
+  const fields = Object.keys(properties)
+  const draft = drafts.get(kind) || {}
+  drafts.set(kind, draft)
+  const box = node('fieldset')
+  box.disabled = Boolean(requestId)
+  if (!fields.length && kind !== 'jump') {
+    box.className = 'plain-order'
+    box.append(button(action.label, () => submit(kind, {}, phase), kind === 'activate' ? '' : 'primary'))
+    if (kind === 'activate') box.firstChild.title = view.private_state.ability
+    return box
+  }
+  box.append(node('legend', action.label))
+  const confirm = button(kind === 'jump' ? '确认离船' : '确认' + (kind === 'speak' ? '发言' : '选择'), () => submit(kind, { ...draft }, phase), kind === 'jump' ? 'danger' : 'primary')
+  if (kind === 'jump') box.append(node('p', '两张日志牌将暗弃；你将离船，仍随阵营结算。', 'private-note'))
+  function refresh() {
+    confirm.disabled = fields.some((key) => {
+      const valid = properties[key].enum
+      return valid ? !valid.includes(draft[key]) : !String(draft[key] || '').trim()
+    })
+  }
+  for (const field of fields) {
+    const spec = properties[field]
+    if (Array.isArray(spec.enum) && !spec.enum.includes(draft[field])) delete draft[field]
+    if (!spec.enum) {
+      const input = node('textarea')
+      input.setAttribute('aria-label', spec.title)
+      input.maxLength = spec.maxLength || 320
+      input.value = draft[field] || ''
+      input.oninput = () => { draft[field] = input.value; refresh() }
+      box.append(input)
+    } else if (fields.length > 1) {
+      const label = node('label', spec.title, 'field-label')
+      const select = node('select')
+      select.add(new Option('选择船员', ''))
+      spec.enum.forEach((value, i) => {
+        select.add(new Option(choiceLabel(field, value), String(i)))
+        if (value === draft[field]) select.value = String(i)
+      })
+      select.onchange = () => {
+        if (select.value === '') delete draft[field]
+        else draft[field] = spec.enum[Number(select.value)]
+        refresh()
+      }
+      label.append(select)
+      box.append(label)
+    } else {
+      const list = node('div', undefined, 'choice-list')
+      for (const value of spec.enum) {
+        const label = choiceLabel(field, value)
+        const art = field === 'voyage' ? 'voyage_' + value : field === 'card_id' ? handCard(value)?.asset : null
+        const pick = button(art ? '' : label, () => {
+          draft[field] = value
+          for (const peer of list.children) peer.setAttribute('aria-pressed', String(peer === pick))
+          refresh()
+        }, art ? 'choice-art ' + (field === 'voyage' ? 'voyage' : '') : '')
+        pick.setAttribute('aria-pressed', String(draft[field] === value))
+        if (art) pick.append(artwork(art), node('span', label))
+        if (field === 'card_id') pick.dataset.instanceId = value
+        list.append(pick)
+      }
+      box.append(list)
+    }
+  }
+  const buttons = node('div', undefined, 'buttons')
+  buttons.append(confirm)
+  box.append(buttons)
+  refresh()
+  return box
+}
+
+function renderControls(offers, showHand = false) {
+  const actions = readOnly ? [] : offers
+  const controls = actions.map(makeOrder)
+  if (showHand && !actions.some((action) => ['file', 'steer'].includes(action.action_type)) && view.private_state?.hand?.length) {
+    const cards = node('div', undefined, 'choice-list')
+    for (const card of view.private_state.hand) {
+      const item = node('span', undefined, 'choice-art')
+      item.dataset.instanceId = card.card_id
+      item.append(artwork(card.asset), node('span', card.face))
+      cards.append(item)
+    }
+    controls.unshift(cards)
+  }
+  if (showHand && view.private_state?.top) {
+    const secret = node('details')
+    secret.append(node('summary', '查看本席观察到的顶牌'), node('p', view.private_state.top))
+    controls.unshift(secret)
+  }
+  element('controls').replaceChildren(...controls)
+}
+
+/** 在页面就绪后订阅宿主。实时对局和复盘都从当前投影重建，切席时丢弃前一席的请求与演出。 */
+function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
+  let previousAnchors = new Map()
+  let lastHeight
+  let speed = 1
+  scheduler = window.AtpSandboxMotion.createSandboxMotionScheduler({
+    root: deck,
+    onComplete,
+    onGroup(group) { onGroup(group, previousAnchors, speed) },
+  })
+
+  function resize() {
+    onResize?.()
+    const height = Math.ceil(deck.getBoundingClientRect().height)
+    if (height !== lastHeight) parent.postMessage({ type: 'resize', height }, '*')
+    lastHeight = height
+  }
+
+  window.addEventListener('message', ({ source, data }) => {
+    if (source !== parent || !data) return
+    if (data.type === 'action_result' && requestId && data.request_id === requestId) {
+      requestId = undefined
+      if (data.ok) drafts.clear()
+      feedback(data.ok ? '' : data.error || '动作未被接受')
+      controls()
+      return
+    }
+    if (data.type !== 'view_sync' || !data.view) return
+    const next = data.view
+    const nextReadOnly = data.read_only === true
+    const changedViewer = view?.room_id !== next.room_id || view?.viewer_id !== next.viewer_id || readOnly !== nextReadOnly
+    if (changedViewer || view.phase_seq !== next.phase_seq) {
+      drafts.clear()
+      requestId = undefined
+      feedback('')
+    }
+    if (changedViewer) {
+      scheduler.preempt()
+      scheduler.resetHistory()
+    }
+    previousAnchors = changedViewer ? new Map() : scheduler.measureAnchors(deck)
+    view = next
+    readOnly = nextReadOnly
+    speed = Number.isFinite(data.speed) && data.speed > 0 ? data.speed : 1
+    render()
+    controls()
+    scheduler.schedule(data.presentation || null, speed)
+    resize()
+  })
+
+  new ResizeObserver(resize).observe(deck)
+  parent.postMessage({ type: 'ready' }, '*')
+}

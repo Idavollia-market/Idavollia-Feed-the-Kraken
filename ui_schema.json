@@ -1,0 +1,159 @@
+{
+  "schema_version": "1.2",
+  "phase_labels": {
+    "setup": "选择海图",
+    "mate": "任命中尉",
+    "navigator": "任命领航员",
+    "rally": "忠诚质询",
+    "discussion": "甲板议事",
+    "vote": "秘密投筹",
+    "count": "同时亮筹",
+    "tie": "哗变平票",
+    "prepare": "准备出航",
+    "captain_cards": "船长密封日志",
+    "mate_cards": "中尉密封日志",
+    "steer": "领航决断",
+    "emergency": "紧急任命",
+    "map": "海域行动",
+    "recipient": "指定观察者",
+    "spyglass": "查看牌库顶",
+    "uprising": "教团起义",
+    "rite": "闭眼仪式",
+    "skill": "人物能力",
+    "over": "航程结束"
+  },
+  "rules_guide": {
+    "title": "《险恶疑航》船员手册",
+    "sections": [
+      {
+        "heading": "航海目标",
+        "paragraphs": [
+          "水手要抵达东方蓝水湾，海盗要抵达西方深红湾。教团可以抵达北方海怪，也可以让船长在喂海怪格选中邪教领袖。离船者仍随当前阵营结算。",
+          "5–11 人均可选择短途，7 人起可选择长途。五人先从三名水手与两名海盗中暗移一人，再加入领袖。十一人另有一名起始教徒。开局海盗相认，教团没有初次密会。"
+        ]
+      },
+      {
+        "heading": "任命、议事与哗变",
+        "paragraphs": [
+          "船长任命两位不同的船员为中尉、领航员。可在质询时邀请全员议事，或直接开启密投。船长以外的船员各自选择展示几枚枪筹，收齐后同时公开。手中余筹在密投期间保密。",
+          "按开局人数，5–7 人需 3 枚，8–9 人需 4 枚，10–11 人需 5 枚。失败时退筹；成功时消耗亮出的筹码，展示最多者任新船长。并列时由原船长先排除一人，再由被排除者排除下一人，直至剩一名。"
+        ]
+      },
+      {
+        "heading": "航海日志",
+        "paragraphs": [
+          "船长、中尉各抽两张，各选一张密封入日志。领航员接到打乱的两张，只能看到牌面，选择一张决定航向。这里也可拒令跳船，两张均暗弃，原中尉留任，船长紧急指定领航员，重新抽牌。",
+          "航向按所在格的彩色箭头前进。海图坐标从西到东为 A 至 G 列，蟹岛位于 D0；斜行增加一行，直行增加两行。先移动船，再执行海域行动，最后执行牌面效果。公开牌永久记入本轮船长履历，余牌不足四张时将暗弃与余牌一起洗回。"
+        ]
+      },
+      {
+        "heading": "海域与轮休",
+        "paragraphs": [
+          "船舱搜查仅向船长揭示身份；鞭刑随机公开一个目标不属于的阵营。被两者之一查验者免疫后续皈依。割舌者不能发言或任船长，仍可投筹。喂海怪由船长选另一人离船，选中领袖时教团立即胜利。",
+          "长途船首次跨过海图上的补给线时，船员补至三枚枪筹。每次完成航行后，5–6 人仅领航员歇班，7–8 人加中尉，9–11 人再加原船长。哗变成功不更新歇班牌。合资格人手不足时忽略歇班，空缺岗位按随机牌代行。"
+        ]
+      },
+      {
+        "heading": "航向与人物",
+        "paragraphs": [
+          "醉酒由顺时针最近且履历最少的其他合资格船员接任。美人鱼查看打乱的最近三张弃牌；望远镜私看顶牌，可留可弃。武装和缴械改变领航员的一枚枪筹。",
+          "起义会翻开五张仪式牌之一。皈依时只有领袖和新教徒得知变化；教团搜查只向领袖展示导航队身份牌；军需可将三枚分给一至三人，包括领袖自己。所有在船席位完成闭眼步骤后统一生效。",
+          "人物牌与阵营独立，自己的能力在私密抽屉。先在对应决策窗口发动，再选择目标。亮筹结算、发导航牌和翻仪式牌前均设有确认窗口。完整中文牌面见人物卡。"
+        ]
+      }
+    ]
+  },
+  "reference": {
+    "title": "甲板速查",
+    "images": [
+      {
+        "asset_id": "crew_reference",
+        "alt": "阵营、人数与航海流程",
+        "caption": "阵营配置与导航队操作；补给线按随包规则书第 12 页统一补至三枚。"
+      },
+      {
+        "asset_id": "effect_reference",
+        "alt": "航向牌、海域与仪式图标",
+        "caption": "认识两张海图上的图标"
+      }
+    ]
+  },
+  "components": [
+    {
+      "component": "row"
+    },
+    {
+      "component": "action_bar"
+    },
+    {
+      "component": "table_scene"
+    },
+    {
+      "component": "secret_drawer"
+    },
+    {
+      "component": "sandbox_panel"
+    },
+    {
+      "component": "target_selector",
+      "action_types": [
+        "appoint",
+        "strike",
+        "choose_crew",
+        "skill_target",
+        "pay_debt",
+        "convert"
+      ]
+    }
+  ],
+  "assets": {
+    "cover": "assets/cover.webp",
+    "table": "assets/table.webp",
+    "images": {
+      "short": "assets/short.webp",
+      "long": "assets/long.webp",
+      "voyage_short": "assets/voyage_short.webp",
+      "voyage_long": "assets/voyage_long.webp",
+      "back": "assets/back.webp",
+      "gun": "assets/gun.webp",
+      "crew_reference": "assets/crew_reference.webp",
+      "effect_reference": "assets/effect_reference.webp",
+      "cult_search": "assets/cult_search.webp",
+      "stash": "assets/stash.webp",
+      "conversion": "assets/conversion.webp",
+      "sailor": "assets/sailor.webp",
+      "pirate": "assets/pirate.webp",
+      "cultist": "assets/cultist.webp",
+      "leader": "assets/leader.webp",
+      "armed": "assets/armed.webp",
+      "disarmed": "assets/disarmed.webp",
+      "red_rum": "assets/red_rum.webp",
+      "uprising": "assets/uprising.webp",
+      "telescope": "assets/telescope.webp",
+      "mermaid": "assets/mermaid.webp",
+      "blue_rum": "assets/blue_rum.webp",
+      "job_0": "assets/job_0.webp",
+      "job_1": "assets/job_1.webp",
+      "job_2": "assets/job_2.webp",
+      "job_3": "assets/job_3.webp",
+      "job_4": "assets/job_4.webp",
+      "job_5": "assets/job_5.webp",
+      "job_6": "assets/job_6.webp",
+      "job_7": "assets/job_7.webp",
+      "job_8": "assets/job_8.webp",
+      "job_9": "assets/job_9.webp",
+      "job_10": "assets/job_10.webp",
+      "job_11": "assets/job_11.webp",
+      "job_12": "assets/job_12.webp",
+      "job_13": "assets/job_13.webp",
+      "job_14": "assets/job_14.webp",
+      "job_15": "assets/job_15.webp",
+      "job_16": "assets/job_16.webp",
+      "job_17": "assets/job_17.webp",
+      "job_18": "assets/job_18.webp",
+      "job_19": "assets/job_19.webp",
+      "job_20": "assets/job_20.webp",
+      "job_21": "assets/job_21.webp"
+    }
+  }
+}

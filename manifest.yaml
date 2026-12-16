@@ -1,0 +1,39 @@
+schema_version: "1.2"
+plugin_id: "feed_the_kraken"
+name: "险恶疑航"
+version: "0.1.1"
+engine_api_version: ">=1.0.0,<2.0.0"
+author: "AI Tabletop Engine contributors"
+license: "规则代码 MIT；原作及中文图像归原权利人所有"
+description: "5 至 11 名船员共航一船。秘密投筹、密封日志和船上议事将决定是抵达蓝水湾、深红湾，还是驶入海怪的怀抱。"
+tags: ["阵营推理", "秘密投票", "航海"]
+category: "social_deduction"
+kind: "wasm"
+wasm_entry: "plugin.wasm"
+sandbox_limits:
+  max_memory_mb: 16
+  max_fuel_per_call: 10000000
+players:
+  min: 5
+  max: 11
+modes:
+  supports_local_solo: true
+  supports_remote_multiplayer: true
+  supports_all_ai_sim: true
+  requires_ai_gm: false
+capabilities:
+  floor_modes: ["sequential", "concurrent"]
+  channels: ["public"]
+  guest_install_required: false
+permissions:
+  network_access: false
+  filesystem_scope: "plugin_assets_ro"
+ui:
+  sandbox_bundle:
+    panels:
+      map:
+        entry: "ui_bundle/map.html"
+      logbook:
+        entry: "ui_bundle/logbook.html"
+integrity:
+  content_sha256: null

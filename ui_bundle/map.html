@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>险恶疑航 · 航海图</title>
+  <link rel="stylesheet" href="./panel.css">
+</head>
+<body>
+  <main id="deck">
+    <header class="masthead">
+      <div><p id="voyage"></p><h1 id="location"></h1></div>
+      <p id="summary" aria-live="polite"></p>
+    </header>
+    <div id="controls"></div>
+    <p id="feedback" role="status" hidden></p>
+    <section id="navigation" class="navigation" aria-label="航海图" hidden>
+      <div class="chart">
+        <img id="chart" alt="航线海图">
+        <canvas id="wake" aria-hidden="true"></canvas>
+        <span id="ship" aria-label="当前船位">⛵︎</span>
+      </div>
+      <details id="bearings" open>
+        <summary>可达海域</summary>
+        <div id="routes" class="routes"></div>
+      </details>
+    </section>
+  </main>
+  <script src="./motion-scheduler.js"></script>
+  <script src="./panel.js"></script>
+  <script src="./map.js"></script>
+</body>
+</html>
