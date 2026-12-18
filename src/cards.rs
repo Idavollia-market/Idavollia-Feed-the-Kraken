@@ -251,11 +251,4 @@ impl Ritual {
             Self::Stash => "教团军需",
         }
     }
-    pub(crate) fn asset(self) -> &'static str {
-        match self {
-            Self::Conversion => "conversion",
-            Self::Search => "cult_search",
-            Self::Stash => "stash",
-        }
-    }
 }

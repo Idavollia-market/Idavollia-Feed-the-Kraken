@@ -161,6 +161,8 @@ pub(crate) struct Board {
     pub(crate) winner: Option<Role>,
     pub(crate) ending: String,
     pub(crate) log: Vec<String>,
+    #[serde(default)]
+    pub(crate) dialogue: Vec<String>,
 }
 impl Board {
     pub(crate) fn new(
@@ -231,6 +233,7 @@ impl Board {
             winner: None,
             ending: String::new(),
             log: vec![],
+            dialogue: vec![],
         }
     }
     pub(crate) fn decode(data: Value) -> Result<Self, AbiError> {
@@ -272,19 +275,10 @@ impl Board {
             .collect()
     }
     pub(crate) fn identities(&self) -> BTreeMap<String, PlayerIdentity> {
-        self.crew
-            .iter()
-            .enumerate()
-            .map(|(s, p)| {
-                (
-                    self.id(s).into(),
-                    PlayerIdentity {
-                        role_id: Some(p.role.asset().into()),
-                        team_id: Some(p.role.team().asset().into()),
-                    },
-                )
-            })
-            .collect()
+        // 皈依只修改船员规则身份。舱室和私密事件始终按具体席位分发。
+        self.seats.iter().map(|seat| (
+            seat.actor_id.clone(), PlayerIdentity { role_id: None, team_id: None }
+        )).collect()
     }
     pub(crate) fn positions(&self, emergency: bool) -> Vec<Seat> {
         let others: Vec<_> = self

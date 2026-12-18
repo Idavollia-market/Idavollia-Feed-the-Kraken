@@ -67,7 +67,7 @@ ul, ol { margin: 4px 0 0; padding: 0; list-style: none; }
 .history { display: block; margin-top: 3px; }
 .status { text-align: right; }
 .away { opacity: .69; }
-#log li { border-left: 1px solid #a48e65; padding: 3px 9px; line-height: 1.4; color: #d7e2db; }
+#log li, #dialogue-list li { border-left: 1px solid #a48e65; padding: 3px 9px; line-height: 1.4; color: #d7e2db; }
 #flyers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .flyer { position: absolute; width: 46px; height: 58px; object-fit: contain; transform: translate(-50%, -50%); transition: left .29s ease-out, top .29s ease-out; filter: drop-shadow(0 3px 4px #00131999); }
 [hidden] { display: none !important; }

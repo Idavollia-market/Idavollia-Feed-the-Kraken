@@ -110,9 +110,9 @@ impl Board {
                     payload: json!({"content":content,"summary":content}),
                     visibility: VisibilityScope::Public,
                 });
-                self.log.push(format!("{}：{}", self.name(s), content));
-                if self.log.len() > 15 {
-                    self.log.remove(0);
+                self.dialogue.push(format!("{}：{}", self.name(s), content));
+                if self.dialogue.len() > 15 {
+                    self.dialogue.remove(0);
                 }
                 if self.stage == Stage::Discussion {
                     self.finish_speech(s);

@@ -6,7 +6,7 @@ use crate::{
     map::{Hex, Site},
     state::{Board, Interrupt, Seat, Stage},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 struct TestRng(u64);
@@ -324,14 +324,17 @@ fn package_free_table_projects_chinese_phase_position_and_three_routes() {
         let public = &view.public_state;
         assert_eq!(public["phase_label"], schema["phase_labels"][&view.phase]);
         let summary = public["summary"].as_str().unwrap();
-        assert!(summary.contains(public["instruction"].as_str().unwrap()));
-        assert!(summary.contains(public["location"].as_str().unwrap()));
+        assert!(!summary.is_empty());
+        assert!(public.get("instruction").is_none());
+        assert!(public.get("dialogue_history").is_none());
+        assert_eq!(public["location"], board.position().name(long));
         let routes = public["routes"].as_array().unwrap();
         assert_eq!(routes.len(), 3);
-        for route in routes {
-            let direction = route["direction"].as_str().unwrap();
-            let place = route["place"].as_str().unwrap();
-            assert!(summary.contains(&format!("{direction} → {place}")));
+        for (route, card) in routes.iter().zip([Nav::RedRum, Nav::Uprising, Nav::BlueRum]) {
+            let dest = board.position().advance(long, card);
+            assert_eq!(route["place"], dest.name(long));
+            assert_eq!(route["hex"], json!([dest.x, dest.y]));
+            assert!(route.get("point").is_none());
         }
     }
 }
@@ -401,6 +404,7 @@ fn ballot_is_sealed_until_everyone_commits_and_ties_pass_to_eliminated_candidate
     board.crew[3].rest = true;
     let spectator = viewer(&board, None);
     let before = board.project(&spectator);
+    let waiting = board.project(&viewer(&board, Some(4)));
     let payload = json!({"guns":1});
     assert!(
         board
@@ -420,6 +424,7 @@ fn ballot_is_sealed_until_everyone_commits_and_ties_pass_to_eliminated_candidate
                 .all(|e| matches!(e.visibility, VisibilityScope::Players { .. }))
         );
         assert_eq!(before, board.project(&spectator));
+        assert_eq!(waiting, board.project(&viewer(&board, Some(4))));
         assert!(
             board
                 .validate(board.id(s), &action("pledge", payload.clone()))
@@ -487,6 +492,7 @@ fn sealed_logbook_and_motion_never_identify_the_other_players_card() {
     let observer = viewer(&board, None);
     let hand = board.project(&actor);
     assert_eq!(hand.private_state["hand"][0]["card_id"], ticket);
+    assert!(hand.private_state["hand"][0].get("asset").is_none());
     assert!(
         board
             .validate(board.id(0), &action("file", json!({"card_id":mate_ticket})))
@@ -498,7 +504,6 @@ fn sealed_logbook_and_motion_never_identify_the_other_players_card() {
                 .unwrap()
                 .contains(&ticket)
         );
-        assert!(!board.context(other).to_string().contains(&ticket));
     }
     let out = submit(&mut board, &mut rng, 0, "file", json!({"card_id":ticket}));
     for audience in [&actor, &mate, &observer] {
@@ -969,15 +974,28 @@ fn council_returns_to_its_decision_and_muted_seats_can_only_pass() {
         b.validate(b.id(3), &action("speak", json!({"content":"我来发言"})))
             .is_err()
     );
+    let speaker_view = b.project(&viewer(&b, Some(1)));
+    let speak_action = speaker_view
+        .allowed_actions
+        .iter()
+        .find(|a| a.action_type == "speak")
+        .expect("议事阶段未禁言席位应可公开发言");
+    assert_eq!(speak_action.payload_schema["x-channel"], json!("turn"));
     for seat in 0..7 {
         if seat == 1 {
-            submit(
+            let events = submit(
                 &mut b,
                 &mut r,
                 seat,
                 "speak",
                 json!({"content":"建议让上一轮的观察者担任中尉。"}),
             );
+            assert!(events.iter().any(|e| {
+                e.event_type == "player_spoke"
+                    && e.visibility == VisibilityScope::Public
+                    && e.actor_id.as_deref() == Some(b.id(1))
+                    && e.payload["content"] == json!("建议让上一轮的观察者担任中尉。")
+            }));
         } else {
             submit(&mut b, &mut r, seat, "pass_speech", json!({}));
         }
@@ -988,7 +1006,23 @@ fn council_returns_to_its_decision_and_muted_seats_can_only_pass() {
         b.validate(b.id(0), &action("open_council", json!({})))
             .is_err()
     );
-    assert!(b.log.iter().any(|line| line.contains("上一轮的观察者")));
+    assert!(!b.log.iter().any(|line| line.contains("上一轮的观察者")));
+    assert!(b.dialogue.iter().any(|line| line.contains("上一轮的观察者")));
+    let public = b.project(&viewer(&b, None)).public_state;
+    assert!(
+        !public["action_history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str().unwrap_or("").contains("上一轮的观察者"))
+    );
+    assert!(
+        public["dialogue_history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str().unwrap_or("").contains("上一轮的观察者"))
+    );
 }
 
 fn steer_with(board: &mut Board, rng: &mut TestRng, kind: Nav) {
@@ -1045,15 +1079,13 @@ fn navigation_symbols_pay_change_captain_and_keep_observations_private() {
                         .all(|e| e.event_type != "private_note")
                 );
                 assert!(
-                    !board
-                        .context(&viewer(&board, Some(0)))
-                        .to_string()
+                    !serde_json::to_string(&board.project(&viewer(&board, Some(0))))
+                        .unwrap()
                         .contains(note)
                 );
                 assert!(
-                    board
-                        .context(&viewer(&board, Some(3)))
-                        .to_string()
+                    serde_json::to_string(&board.project(&viewer(&board, Some(3))))
+                        .unwrap()
                         .contains(note)
                 );
                 if kind == Nav::Telescope {

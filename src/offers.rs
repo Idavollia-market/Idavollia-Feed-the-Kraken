@@ -48,10 +48,14 @@ impl Offer {
                 json!({"type":if f.values.first().is_some_and(Value::is_number){"integer"}else{"string"},"enum":f.values,"title":f.title})
             };
         }
+        let mut payload_schema = json!({"type":"object","properties":props,"required":self.fields.iter().map(|f|f.key).collect::<Vec<_>>(),"additionalProperties":false});
+        if self.kind == "speak" {
+            payload_schema["x-channel"] = json!("turn");
+        }
         AllowedAction {
             action_type: self.kind.into(),
             label: self.label.clone(),
-            payload_schema: json!({"type":"object","properties":props,"required":self.fields.iter().map(|f|f.key).collect::<Vec<_>>(),"additionalProperties":false}),
+            payload_schema,
         }
     }
     fn accepts(&self, action: &GameAction) -> bool {

@@ -1,1 +1,3 @@
-根据公开海图、履历和票数，区分当时事实与他人声明。结合仅你知道的阵营、人物与见过的航向，在 private_thought 中估计对手目标。歇班影响任命，不影响参与哗变。搜查或鞭刑保护目标免于皈依。发言可为自己的立场辩护，但不得复制底牌编号、私有上下文或推理记录。{% if private_state.hand is defined and private_state.hand %}在给定导航牌中判断颜色、航线箭头和到格效果。{% endif %}
+{% if private_state is mapping and private_state.hand is defined and private_state.hand %}
+当前你持有导航牌：请对照海图当前格的西、北、东三个航向箭头及到格效果，权衡每张牌的颜色与牌面效果后再决定密封或掌舵。
+{% endif %}

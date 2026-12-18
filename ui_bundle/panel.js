@@ -39,6 +39,8 @@ function playerName(id) {
   return seat ? seat.seat_no + '号 ' + seat.display_name : id
 }
 
+const navigationArt = {"西 · 武装": "armed", "东 · 缴械": "disarmed", "西 · 醉酒": "red_rum", "北 · 教团起义": "uprising", "西 · 望远镜": "telescope", "西 · 美人鱼": "mermaid", "东 · 醉酒": "blue_rum"}
+
 function handCard(id) {
   return view.private_state?.hand?.find((card) => card.card_id === id)
 }
@@ -78,7 +80,9 @@ function makeOrder(action) {
   if (!fields.length && kind !== 'jump') {
     box.className = 'plain-order'
     box.append(button(action.label, () => submit(kind, {}, phase), kind === 'activate' ? '' : 'primary'))
-    if (kind === 'activate') box.firstChild.title = view.private_state.ability
+    if (kind === 'activate') box.firstChild.title = view.ui_directives
+      .find(item => item.component === 'secret_drawer')?.entries
+      ?.find(entry => entry.label === view.private_state?.character)?.content ?? ''
     return box
   }
   box.append(node('legend', action.label))
@@ -119,7 +123,7 @@ function makeOrder(action) {
       const list = node('div', undefined, 'choice-list')
       for (const value of spec.enum) {
         const label = choiceLabel(field, value)
-        const art = field === 'voyage' ? 'voyage_' + value : field === 'card_id' ? handCard(value)?.asset : null
+        const art = field === 'voyage' ? 'voyage_' + value : field === 'card_id' ? navigationArt[handCard(value)?.face] : null
         const pick = button(art ? '' : label, () => {
           draft[field] = value
           for (const peer of list.children) peer.setAttribute('aria-pressed', String(peer === pick))
@@ -148,7 +152,7 @@ function renderControls(offers, showHand = false) {
     for (const card of view.private_state.hand) {
       const item = node('span', undefined, 'choice-art')
       item.dataset.instanceId = card.card_id
-      item.append(artwork(card.asset), node('span', card.face))
+      item.append(artwork(navigationArt[card.face]), node('span', card.face))
       cards.append(item)
     }
     controls.unshift(cards)

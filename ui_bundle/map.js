@@ -6,9 +6,16 @@
 let activeRoute
 let shipAnimation
 
+// 将规则六角坐标投到两幅海图的千分比坐标。
+function chartPoint([x, y]) {
+  const [cx, cy, dx, height] = view.public_state.voyage === 'long'
+    ? [700, 1221, 162, 1372] : [707, 1152, 160, 1398]
+  return [Math.trunc((cx + x * dx) * 1000 / 1400), Math.trunc((cy - y * 93) * 1000 / height)]
+}
+
 function drawWake() {
   const canvas = element('wake')
-  const trail = view?.public_state.track
+  const trail = view?.public_state.track?.map(chartPoint)
   const w = canvas.clientWidth
   const h = canvas.clientHeight
   if (!trail?.length || !w || !h) return
@@ -47,23 +54,23 @@ function renderChart() {
   element('navigation').hidden = setup
   element('voyage').textContent = (setup ? '启航准备' : long ? '长途航线' : '短途航线') + ' · 第 ' + view.round_num + ' 轮'
   element('location').textContent = state.location
-  element('summary').textContent = state.instruction ?? state.summary
+  element('summary').textContent = state.summary
   if (setup) return
   const chart = element('chart')
   const url = assetUrl(long ? 'long' : 'short')
   if (chart.getAttribute('src') !== url) chart.setAttribute('src', url)
   chart.alt = (long ? '长途' : '短途') + '航线海图，当前船位 ' + state.location
-  const [x, y] = state.track.at(-1)
+  const [x, y] = chartPoint(state.track.at(-1))
   const marker = element('ship')
   marker.style.left = x / 10 + '%'
   marker.style.top = y / 10 + '%'
   marker.title = state.location
   activeRoute = undefined
-  const routes = state.routes.map((route) => {
+  const routes = (state.routes ?? []).map((route) => {
     const item = node('span', undefined, 'route')
     const color = { 西: 'west', 北: 'north', 东: 'east' }[route.direction]
     item.append(node('i', undefined, 'swatch ' + color), route.direction + ' → ' + route.place)
-    item.addEventListener('pointerenter', () => { activeRoute = route.point; drawWake() })
+    item.addEventListener('pointerenter', () => { activeRoute = chartPoint(route.hex); drawWake() })
     item.addEventListener('pointerleave', () => { activeRoute = undefined; drawWake() })
     return item
   })
@@ -84,7 +91,7 @@ mountPanel({
   onComplete: clearShipMotion,
   onGroup({ cues }, _previousAnchors, speed) {
     clearShipMotion()
-    const trail = view.public_state.track
+    const trail = view.public_state.track.map(chartPoint)
     if (trail.length < 2 || !cues.some((cue) => cue.to?.kind === 'instance' && cue.to.id === 'last_course')) return
     shipAnimation = element('ship').animate(
       trail.slice(-2).map(([x, y]) => ({ left: x / 10 + '%', top: y / 10 + '%' })),

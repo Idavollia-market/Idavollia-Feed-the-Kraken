@@ -1,8 +1,8 @@
 schema_version: "1.2"
 plugin_id: "feed_the_kraken"
 name: "险恶疑航"
-version: "0.1.1"
-engine_api_version: ">=1.0.0,<2.0.0"
+version: "0.2.1"
+engine_api_version: "^2.0"
 author: "AI Tabletop Engine contributors"
 license: "规则代码 MIT；原作及中文图像归原权利人所有"
 description: "5 至 11 名船员共航一船。秘密投筹、密封日志和船上议事将决定是抵达蓝水湾、深红湾，还是驶入海怪的怀抱。"
@@ -23,7 +23,7 @@ modes:
   requires_ai_gm: false
 capabilities:
   floor_modes: ["sequential", "concurrent"]
-  channels: ["public"]
+  channels: ["turn"]
   guest_install_required: false
 permissions:
   network_access: false

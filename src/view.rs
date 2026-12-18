@@ -50,8 +50,8 @@ impl Board {
         }
         let p = &self.crew[s];
         let hand = &p.hand;
-        let cards:Vec<_>=hand.cards.iter().enumerate().map(|(i,c)|json!({"card_id":hand.ticket(i),"face":c.kind().name(),"asset":c.kind().asset()})).collect();
-        let mut v = json!({"role":p.role.name(),"character":p.job.name(),"ability":p.job.rule(),"hand":cards,"notes":p.notes});
+        let cards:Vec<_>=hand.cards.iter().enumerate().map(|(i,c)|json!({"card_id":hand.ticket(i),"face":c.kind().name()})).collect();
+        let mut v = json!({"role":p.role.name(),"character":p.job.name(),"hand":cards,"notes":p.notes});
         if p.original == Role::Pirate {
             v["original_pirates"] = json!(
                 self.crew
@@ -74,6 +74,9 @@ impl Board {
         {
             v["top"] = json!(self.deck.last().map(|c| c.kind().name()));
         }
+        v.as_object_mut().unwrap().retain(|_, value| {
+            !value.is_null() && !value.as_array().is_some_and(|a| a.is_empty())
+        });
         v
     }
     fn safe_private(&self, v: &ViewerContext) -> Value {
@@ -117,39 +120,44 @@ impl Board {
         let setup = self.stage == Stage::Setup;
         let seats:Vec<_>=self.crew.iter().enumerate().map(|(s,p)|{
             let badge:Vec<_>=self.badges(s).into_iter().map(|b|b.label).collect();
-            json!({"id":self.id(s),"badges":badge,"guns":if self.ballot_hidden(){None}else{Some(p.guns)},
-                "resume":p.resume.iter().map(|c|c.kind().asset()).collect::<Vec<_>>(),
+            let mut data = json!({"id":self.id(s),"badges":badge,"guns":if self.ballot_hidden(){None}else{Some(p.guns)},
+                "resume":p.resume.iter().map(|c|c.kind().name()).collect::<Vec<_>>(),
                 "excluded_factions":p.exclusions.iter().map(|r|if *r==Role::Leader{"教团"}else{r.name()}).collect::<Vec<_>>(),
                 "character":p.known_job.then(||p.job.name()),"used":p.shown,"aboard":p.alive,
-                "role":(self.stage==Stage::Over).then(||p.role.name())})
+                "role":(self.stage==Stage::Over).then(||p.role.name())});
+            data.as_object_mut().unwrap().retain(|key, value| {
+                !value.is_null()
+                && !(matches!(key.as_str(), "badges" | "resume" | "excluded_factions") && value.as_array().is_some_and(|a| a.is_empty()))
+                && !(matches!(key.as_str(), "used") && value == false)
+            });
+            data
         }).collect();
         let routes: Vec<_> = if self.stage == Stage::Over {
             vec![]
         } else {
             [("西",Nav::RedRum),("北",Nav::Uprising),("东",Nav::BlueRum)].into_iter().map(|(label,nav)|{
-            let dest=here.advance(self.long,nav);json!({"direction":label,"place":dest.name(self.long),"point":dest.point(self.long)})
+            let dest=here.advance(self.long,nav);json!({"direction":label,"place":dest.name(self.long),"hex":[dest.x,dest.y]})
         }).collect()
         };
-        let instruction = self.summary();
         let location = here.name(self.long);
-        let summary = match self.stage {
-            Stage::Setup | Stage::Over => instruction.clone(),
-            _ => format!("{instruction}　船位：{location}　{}", self.route_text()),
-        };
-        let mut v = json!({"summary":summary,"instruction":instruction,"phase_label":self.phase_names().1,
+        let mut v = json!({"summary":self.summary(),
+            "alive_ids":self.living().into_iter().map(|s|self.id(s)).collect::<Vec<_>>(),"phase_label":self.phase_names().1,
             "voyage":if self.long{"long"}else{"short"},"location":location,
-            "track":self.track.iter().map(|h|h.point(self.long)).collect::<Vec<_>>(),"routes":routes,"crew":seats,
+            "track":self.track.iter().map(|h|[h.x,h.y]).collect::<Vec<_>>(),"routes":routes,"crew":seats,
             "captain":(!setup).then(||self.id(self.captain)),"mate":self.mate.map(|s|self.id(s)),"navigator":self.navigator.map(|s|self.id(s)),
             "draw_count":self.deck.len(),"discard_count":self.discard.len(),"logbook_count":self.logbook_len(),
-            "threshold":self.threshold(),"last_ballot":self.last_vote,"last_card":self.sailed.map(|c|c.kind().asset()),
-            "rituals":self.revealed.iter().map(|r|r.asset()).collect::<Vec<_>>(),"log":self.log});
+            "threshold":self.threshold(),"last_ballot":self.last_vote,"last_card":self.sailed.map(|c|c.kind().name()),
+            "rituals":self.revealed.iter().map(|r|r.name()).collect::<Vec<_>>(),"action_history":self.log,"dialogue_history":self.dialogue});
         if setup {
-            v["reference"] = json!({"factions":Role::ALL.map(|r|r.name()),"navigation":Nav::ALL.map(|c|[c.asset(),c.name()]),
-            "characters":Job::ALL.map(|j|[j.name(),j.rule()])});
+            v["reference"] = json!({"factions":Role::ALL.map(|r|r.name()),"navigation":Nav::ALL.map(|c|c.name()),
+            "characters":Job::ALL.map(|j|j.name())});
         }
         if self.stage == Stage::Over {
             v["result"] = json!(self.victory());
         }
+        v.as_object_mut().unwrap().retain(|key, value| {
+            !value.is_null() && (key == "alive_ids" || !value.as_array().is_some_and(|a| a.is_empty()))
+        });
         v
     }
     fn logbook_len(&self) -> usize {
@@ -158,9 +166,6 @@ impl Board {
         } else {
             self.logbook.len()
         }
-    }
-    pub(crate) fn context(&self, v: &ViewerContext) -> Value {
-        json!({"viewer_id":v.viewer_id,"phase":self.phase().name,"round_num":self.round,"players":self.seats,"public_state":self.public_data(),"private_state":self.safe_private(v)})
     }
     pub(crate) fn project(&self, v: &ViewerContext) -> ProjectedView {
         let mine = self.mine(v);

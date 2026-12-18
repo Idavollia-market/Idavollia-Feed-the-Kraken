@@ -19,7 +19,6 @@ mod view;
 
 use alloc::{collections::BTreeSet, vec::Vec};
 use plugin_sdk::{AtpPlugin, PluginRng, abi::*, export_plugin};
-use serde_json::Value;
 use state::Board;
 
 /// 以房间传入的完整状态裁决一场航行。
@@ -92,7 +91,7 @@ impl AtpPlugin for FeedTheKraken {
                 Err(e) => ValidationResult::Invalid {
                     code: e.code,
                     message: e.message,
-                    hint: None,
+                    hint: Some("请核对本阶段的职务、候选人和枪筹范围。密封及掌舵只能提交当前手牌编号。".into()),
                 },
             },
         )
@@ -117,7 +116,6 @@ impl AtpPlugin for FeedTheKraken {
                 || matches!(i.action.action_type.as_str(), "activate" | "redraw")
                 || i.action.action_type == "speak" && old_actor == Some(who));
         state.phase = phase;
-        state.identities = b.identities();
         state.data = b.encode()?;
         Ok(ApplyActionOutput {
             state,
@@ -130,9 +128,6 @@ impl AtpPlugin for FeedTheKraken {
     }
     fn get_fallback_action(&self, i: FallbackActionInput) -> Result<Option<GameAction>, AbiError> {
         Ok(Board::decode(i.state.data)?.fallback(&i.actor_id))
-    }
-    fn extract_agent_context(&self, i: ExtractAgentContextInput) -> Result<Value, AbiError> {
-        Ok(Board::decode(i.state.data)?.context(&i.viewer))
     }
 }
 export_plugin!(FeedTheKraken);
