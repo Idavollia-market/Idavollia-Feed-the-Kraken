@@ -181,9 +181,6 @@ impl Board {
             });
         }
         stations.push(self.table(mine, &offers));
-        if !offers.is_empty() {
-            stations.push(UiDirective::ActionBar);
-        }
         ui.push(UiDirective::Row { children: stations });
         for o in &offers {
             if o.fields.len() == 1 && o.fields[0].key == "target_id" {

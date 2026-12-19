@@ -9,8 +9,7 @@ const deck = element('deck')
 const drafts = new Map()
 let view
 let readOnly = true
-let requestId
-let sequence = 0
+let helmDraft
 let scheduler
 
 function node(tag, text, className) {
@@ -53,12 +52,9 @@ function feedback(message) {
 
 function submit(kind, payload, phase) {
   const current = view?.allowed_actions.find((action) => action.action_type === kind)
-  if (readOnly || requestId || view.phase_seq !== phase || !current) return
+  if (readOnly || helmDraft.busy || view.phase_seq !== phase || !current) return
   scheduler.preempt()
-  requestId = 'helm-' + ++sequence
-  feedback('')
-  parent.postMessage({ type: 'action_submit', request_id: requestId, action_type: kind, payload, expected_phase_seq: phase }, '*')
-  for (const control of element('controls').querySelectorAll('button, select, textarea')) control.disabled = true
+  helmDraft.update(kind, payload)
 }
 
 function choiceLabel(field, value) {
@@ -76,7 +72,7 @@ function makeOrder(action) {
   const draft = drafts.get(kind) || {}
   drafts.set(kind, draft)
   const box = node('fieldset')
-  box.disabled = Boolean(requestId)
+  box.disabled = helmDraft.busy
   if (!fields.length && kind !== 'jump') {
     box.className = 'plain-order'
     box.append(button(action.label, () => submit(kind, {}, phase), kind === 'activate' ? '' : 'primary'))
@@ -86,7 +82,7 @@ function makeOrder(action) {
     return box
   }
   box.append(node('legend', action.label))
-  const confirm = button(kind === 'jump' ? '确认离船' : '确认' + (kind === 'speak' ? '发言' : '选择'), () => submit(kind, { ...draft }, phase), kind === 'jump' ? 'danger' : 'primary')
+  const confirm = button(kind === 'jump' ? '预填离船' : '预填选择', () => submit(kind, { ...draft }, phase), kind === 'jump' ? 'danger' : 'primary')
   if (kind === 'jump') box.append(node('p', '两张日志牌将暗弃；你将离船，仍随阵营结算。', 'private-note'))
   function refresh() {
     confirm.disabled = fields.some((key) => {
@@ -145,8 +141,11 @@ function makeOrder(action) {
 }
 
 function renderControls(offers, showHand = false) {
-  const actions = readOnly ? [] : offers
+  const actions = readOnly ? [] : offers.filter(a => !a.payload_schema['x-channel'])
   const controls = actions.map(makeOrder)
+  if (!readOnly && actions.length < offers.length) {
+    controls.push(node('p', '请在聊天框输入规则发言，并在行动浮条确认。'))
+  }
   if (showHand && !actions.some((action) => ['file', 'steer'].includes(action.action_type)) && view.private_state?.hand?.length) {
     const cards = node('div', undefined, 'choice-list')
     for (const card of view.private_state.hand) {
@@ -183,22 +182,20 @@ function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
     lastHeight = height
   }
 
+  helmDraft = window.connectDraft((state, message) => {
+    feedback(message)
+    if (!state.action_type) drafts.clear()
+    else if (state.payload) drafts.set(state.action_type, { ...state.payload })
+    controls()
+  })
   window.addEventListener('message', ({ source, data }) => {
     if (source !== parent || !data) return
-    if (data.type === 'action_result' && requestId && data.request_id === requestId) {
-      requestId = undefined
-      if (data.ok) drafts.clear()
-      feedback(data.ok ? '' : data.error || '动作未被接受')
-      controls()
-      return
-    }
     if (data.type !== 'view_sync' || !data.view) return
     const next = data.view
     const nextReadOnly = data.read_only === true
     const changedViewer = view?.room_id !== next.room_id || view?.viewer_id !== next.viewer_id || readOnly !== nextReadOnly
     if (changedViewer || view.phase_seq !== next.phase_seq) {
       drafts.clear()
-      requestId = undefined
       feedback('')
     }
     if (changedViewer) {

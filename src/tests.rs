@@ -146,7 +146,6 @@ fn voyage_panels_follow_phase_and_keep_standard_actions_for_each_seat() {
                         .iter()
                         .any(|action| action.action_type == expected)
                 );
-                assert!(matches!(stations.next(), Some(UiDirective::ActionBar)));
             } else {
                 assert!(view.allowed_actions.is_empty());
                 assert_eq!(view.private_state, json!({}));
