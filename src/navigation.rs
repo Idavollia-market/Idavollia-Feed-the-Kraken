@@ -314,6 +314,11 @@ impl Board {
                     if let Some(&p) = self.gifts.first() {
                         self.crew[p].role = Role::Cultist;
                         self.crew[p].met_leader = true;
+                        events.push(private(
+                            self.id(p),
+                            "role_converted",
+                            json!({"role":self.crew[p].role.assignment()}),
+                        ));
                         self.remember(
                             p,
                             format!("皈依仪式 · 你现属教团，领袖是{}。", self.name(lead)),

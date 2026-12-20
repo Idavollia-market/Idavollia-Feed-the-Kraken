@@ -134,19 +134,6 @@ impl Board {
             return vec![];
         }
         match self.stage {
-            Stage::Setup => {
-                let mut modes = vec![json!("short")];
-                if self.seats.len() >= 7 {
-                    modes.push(json!("long"));
-                }
-                vec![Offer::one(
-                    "choose_voyage",
-                    "选择海图",
-                    "voyage",
-                    "航线",
-                    modes,
-                )]
-            }
             Stage::Mate | Stage::Navigator | Stage::Emergency => {
                 let emergency = self.stage == Stage::Emergency;
                 let label = match self.stage {

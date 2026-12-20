@@ -9,6 +9,40 @@ use plugin_sdk::{PluginRng, abi::*};
 use serde_json::json;
 
 impl Board {
+    /// 航线在房间中确定，开局直接建立牌堆并分发私密身份。
+    pub(crate) fn embark(
+        &mut self,
+        long: bool,
+        rng: &mut impl PluginRng,
+        events: &mut Vec<NewEvent>,
+    ) {
+        self.long = long;
+        self.deck = Card::deck(self.long);
+        rng.shuffle(&mut self.deck);
+        self.rituals = Ritual::deck();
+        rng.shuffle(&mut self.rituals);
+        self.stage = Stage::Mate;
+        self.tell(
+            events,
+            format!(
+                "{}启航。{}抽中船长牌，担任首任船长。",
+                if self.long {
+                    "长途航线"
+                } else {
+                    "短途航线"
+                },
+                self.name(self.captain)
+            ),
+        );
+        for (i, p) in self.crew.iter().enumerate() {
+            events.push(private(
+                        self.id(i),
+                        "crew_dealt",
+                        json!({"role":p.role.assignment(),"character":format!("你的人物是{}",p.job.name())}),
+                    ));
+        }
+    }
+
     /// 调用方已按同一状态生成的动作目录完成严格校验。
     pub(crate) fn apply(
         &mut self,
@@ -24,33 +58,6 @@ impl Board {
         };
         match a.action_type.as_str() {
             "wait" => self.passed.push(s),
-            "choose_voyage" => {
-                self.long = data["voyage"] == "long";
-                self.deck = Card::deck(self.long);
-                rng.shuffle(&mut self.deck);
-                self.rituals = Ritual::deck();
-                rng.shuffle(&mut self.rituals);
-                self.stage = Stage::Mate;
-                self.tell(
-                    events,
-                    format!(
-                        "{}启航。{}抽中船长牌，担任首任船长。",
-                        if self.long {
-                            "长途航线"
-                        } else {
-                            "短途航线"
-                        },
-                        self.name(self.captain)
-                    ),
-                );
-                for (i, p) in self.crew.iter().enumerate() {
-                    events.push(private(
-                        self.id(i),
-                        "crew_dealt",
-                        json!({"role":p.role.name(),"character":p.job.name()}),
-                    ));
-                }
-            }
             "appoint" => {
                 let t = target();
                 match self.stage {

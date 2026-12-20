@@ -58,7 +58,6 @@ function submit(kind, payload, phase) {
 }
 
 function choiceLabel(field, value) {
-  if (field === 'voyage') return value === 'long' ? '长途航线' : '短途航线'
   if (field === 'card_id') return handCard(value)?.face || '导航牌'
   if (field === 'guns') return value + ' 枚'
   return playerName(value)
@@ -78,7 +77,7 @@ function makeOrder(action) {
     box.append(button(action.label, () => submit(kind, {}, phase), kind === 'activate' ? '' : 'primary'))
     if (kind === 'activate') box.firstChild.title = view.ui_directives
       .find(item => item.component === 'secret_drawer')?.entries
-      ?.find(entry => entry.label === view.private_state?.character)?.content ?? ''
+      ?.find(entry => '你的人物是' + entry.label === view.private_state?.character)?.content ?? ''
     return box
   }
   box.append(node('legend', action.label))
@@ -119,7 +118,7 @@ function makeOrder(action) {
       const list = node('div', undefined, 'choice-list')
       for (const value of spec.enum) {
         const label = choiceLabel(field, value)
-        const art = field === 'voyage' ? 'voyage_' + value : field === 'card_id' ? navigationArt[handCard(value)?.face] : null
+        const art = field === 'card_id' ? navigationArt[handCard(value)?.face] : null
         const pick = button(art ? '' : label, () => {
           draft[field] = value
           for (const peer of list.children) peer.setAttribute('aria-pressed', String(peer === pick))

@@ -56,6 +56,23 @@ impl AtpPlugin for FeedTheKraken {
                 "需要 5 至 11 名有效船员，标识与座次必须唯一",
             ));
         }
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        enum Voyage {
+            Short,
+            Long,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Config {
+            voyage: Option<Voyage>,
+        }
+        let config: Config = serde_json::from_value(input.config)
+            .map_err(|_| AbiError::new("invalid_config", "航线设置无效"))?;
+        let long = matches!(config.voyage, Some(Voyage::Long));
+        if long && input.players.len() < 7 {
+            return Err(AbiError::new("invalid_config", "长途航线至少需要 7 人"));
+        }
         let seats = input
             .players
             .into_iter()
@@ -65,14 +82,16 @@ impl AtpPlugin for FeedTheKraken {
                 display_name: p.display_name,
             })
             .collect();
-        let b = Board::new(input.room_id, seats, rng);
+        let mut b = Board::new(input.room_id, seats, rng);
+        let mut events = Vec::new();
+        b.embark(long, rng, &mut events);
         Ok(InitGameOutput {
             state: PluginState {
                 phase: b.phase(),
                 data: b.encode()?,
                 identities: b.identities(),
             },
-            events: Vec::new(),
+            events,
         })
     }
     fn project_view(&self, i: ProjectViewInput) -> Result<ProjectedView, AbiError> {
@@ -91,7 +110,10 @@ impl AtpPlugin for FeedTheKraken {
                 Err(e) => ValidationResult::Invalid {
                     code: e.code,
                     message: e.message,
-                    hint: Some("请核对本阶段的职务、候选人和枪筹范围。密封及掌舵只能提交当前手牌编号。".into()),
+                    hint: Some(
+                        "请核对本阶段的职务、候选人和枪筹范围。密封及掌舵只能提交当前手牌编号。"
+                            .into(),
+                    ),
                 },
             },
         )

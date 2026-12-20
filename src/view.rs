@@ -1,7 +1,7 @@
 //! 按席位生成海图、履历、手牌与私密舱室。公开航迹和后续可达海域均来自同一份规则海图。
 
 use crate::{
-    cards::{Job, Nav, Role},
+    cards::{Nav, Role},
     offers::Offer,
     state::{Board, Interrupt, Seat, Stage},
 };
@@ -23,7 +23,6 @@ impl Board {
             return format!("{name}正在结算已翻开的人物能力。");
         }
         let what = match self.stage {
-            Stage::Setup => "选择海图",
             Stage::Mate => "任命中尉",
             Stage::Navigator => "任命领航员",
             Stage::Rally => "听取意见后发起忠诚质询",
@@ -45,13 +44,15 @@ impl Board {
         format!("{name} · {what}")
     }
     fn private_data(&self, s: Seat) -> Value {
-        if self.stage == Stage::Setup {
-            return json!({});
-        }
         let p = &self.crew[s];
         let hand = &p.hand;
-        let cards:Vec<_>=hand.cards.iter().enumerate().map(|(i,c)|json!({"card_id":hand.ticket(i),"face":c.kind().name()})).collect();
-        let mut v = json!({"role":p.role.name(),"character":p.job.name(),"hand":cards,"notes":p.notes});
+        let cards: Vec<_> = hand
+            .cards
+            .iter()
+            .enumerate()
+            .map(|(i, c)| json!({"card_id":hand.ticket(i),"face":c.kind().name()}))
+            .collect();
+        let mut v = json!({"role":p.role.assignment(),"character":format!("你的人物是{}",p.job.name()),"hand":cards,"notes":p.notes});
         if p.original == Role::Pirate {
             v["original_pirates"] = json!(
                 self.crew
@@ -74,9 +75,9 @@ impl Board {
         {
             v["top"] = json!(self.deck.last().map(|c| c.kind().name()));
         }
-        v.as_object_mut().unwrap().retain(|_, value| {
-            !value.is_null() && !value.as_array().is_some_and(|a| a.is_empty())
-        });
+        v.as_object_mut()
+            .unwrap()
+            .retain(|_, value| !value.is_null() && !value.as_array().is_some_and(|a| a.is_empty()));
         v
     }
     fn safe_private(&self, v: &ViewerContext) -> Value {
@@ -91,7 +92,7 @@ impl Board {
     fn badges(&self, s: Seat) -> Vec<TableBadge> {
         let p = &self.crew[s];
         let mut b = vec![];
-        if self.stage != Stage::Setup {
+        {
             for (yes, name) in [
                 (s == self.captain, "船长"),
                 (self.mate == Some(s), "中尉"),
@@ -117,7 +118,6 @@ impl Board {
     }
     fn public_data(&self) -> Value {
         let here = self.position();
-        let setup = self.stage == Stage::Setup;
         let seats:Vec<_>=self.crew.iter().enumerate().map(|(s,p)|{
             let badge:Vec<_>=self.badges(s).into_iter().map(|b|b.label).collect();
             let mut data = json!({"id":self.id(s),"badges":badge,"guns":if self.ballot_hidden(){None}else{Some(p.guns)},
@@ -135,28 +135,37 @@ impl Board {
         let routes: Vec<_> = if self.stage == Stage::Over {
             vec![]
         } else {
-            [("西",Nav::RedRum),("北",Nav::Uprising),("东",Nav::BlueRum)].into_iter().map(|(label,nav)|{
-            let dest=here.advance(self.long,nav);json!({"direction":label,"place":dest.name(self.long),"hex":[dest.x,dest.y]})
-        }).collect()
+            [
+                ("西", Nav::RedRum),
+                ("北", Nav::Uprising),
+                ("东", Nav::BlueRum),
+            ]
+            .into_iter()
+            .map(|(label, nav)| {
+                let dest = here.advance(self.long, nav);
+                json!({"direction":label,"place":dest.name(self.long),"hex":[dest.x,dest.y]})
+            })
+            .collect()
         };
         let location = here.name(self.long);
         let mut v = json!({"summary":self.summary(),
             "alive_ids":self.living().into_iter().map(|s|self.id(s)).collect::<Vec<_>>(),"phase_label":self.phase_names().1,
             "voyage":if self.long{"long"}else{"short"},"location":location,
             "track":self.track.iter().map(|h|[h.x,h.y]).collect::<Vec<_>>(),"routes":routes,"crew":seats,
-            "captain":(!setup).then(||self.id(self.captain)),"mate":self.mate.map(|s|self.id(s)),"navigator":self.navigator.map(|s|self.id(s)),
+            "captain":self.id(self.captain),"mate":self.mate.map(|s|self.id(s)),"navigator":self.navigator.map(|s|self.id(s)),
             "draw_count":self.deck.len(),"discard_count":self.discard.len(),"logbook_count":self.logbook_len(),
             "threshold":self.threshold(),"last_ballot":self.last_vote,"last_card":self.sailed.map(|c|c.kind().name()),
             "rituals":self.revealed.iter().map(|r|r.name()).collect::<Vec<_>>(),"action_history":self.log,"dialogue_history":self.dialogue});
-        if setup {
-            v["reference"] = json!({"factions":Role::ALL.map(|r|r.name()),"navigation":Nav::ALL.map(|c|c.name()),
-            "characters":Job::ALL.map(|j|j.name())});
+        // 牌种是公开规则，只有具体手牌及交接票号属于持牌者。
+        if self.round == 1 && self.stage == Stage::Mate {
+            v["navigation_reference"] = json!(Nav::ALL.map(|nav| nav.name()));
         }
         if self.stage == Stage::Over {
             v["result"] = json!(self.victory());
         }
         v.as_object_mut().unwrap().retain(|key, value| {
-            !value.is_null() && (key == "alive_ids" || !value.as_array().is_some_and(|a| a.is_empty()))
+            !value.is_null()
+                && (key == "alive_ids" || !value.as_array().is_some_and(|a| a.is_empty()))
         });
         v
     }
@@ -175,7 +184,7 @@ impl Board {
             panel_id: "map".into(),
         }];
         let mut stations = Vec::new();
-        if self.stage != Stage::Setup {
+        {
             stations.push(UiDirective::NamedSandboxPanel {
                 panel_id: "logbook".into(),
             });
@@ -197,7 +206,7 @@ impl Board {
                 });
             }
         }
-        if self.stage != Stage::Setup && (mine.is_some() || privileged(v)) {
+        if mine.is_some() || privileged(v) {
             let seats = mine
                 .map(|s| vec![s])
                 .unwrap_or_else(|| (0..self.crew.len()).collect());
@@ -290,7 +299,7 @@ impl Board {
             .collect();
         let map = if self.long { "long" } else { "short" };
         let mut zones = vec![];
-        if self.stage != Stage::Setup {
+        {
             let mut chart = face(map, &self.position().name(self.long));
             chart.detail = Some(self.route_text());
             chart.instance_id = Some("sea_chart".into());
@@ -327,21 +336,13 @@ impl Board {
                     .collect();
                 zones.push(zone("hand", TableSlot::Hand, "本席导航牌", cards));
             }
-            for o in offers
-                .iter()
-                .filter(|o| matches!(o.kind, "choose_voyage" | "pledge"))
-            {
+            for o in offers.iter().filter(|o| o.kind == "pledge") {
                 let f = &o.fields[0];
                 let cards = f
                     .values
                     .iter()
                     .map(|v| {
-                        let (asset, label) = match v.as_str() {
-                            Some("short") => ("voyage_short", "短途航线".into()),
-                            Some("long") => ("voyage_long", "长途航线".into()),
-                            _ => ("gun", format!("{} 枚", v)),
-                        };
-                        let mut c = face(asset, &label);
+                        let mut c = face("gun", &format!("{} 枚", v));
                         c.pick = Some(pick(o.kind, f.key, v.clone()));
                         c
                     })
@@ -350,7 +351,7 @@ impl Board {
             }
         }
         UiDirective::TableScene {
-            center_note: (self.stage != Stage::Setup).then(|| {
+            center_note: Some({
                 format!(
                     "船位：{}　{}",
                     self.position().name(self.long),

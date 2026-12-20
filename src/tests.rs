@@ -33,11 +33,19 @@ fn players(count: usize) -> Vec<RoomPlayer> {
 }
 
 fn initial(players: Vec<RoomPlayer>, rng: &mut TestRng) -> Result<InitGameOutput, AbiError> {
+    configured(players, rng, false)
+}
+
+fn configured(
+    players: Vec<RoomPlayer>,
+    rng: &mut TestRng,
+    long: bool,
+) -> Result<InitGameOutput, AbiError> {
     FeedTheKraken.init_game(
         InitGameInput {
             room_id: "test-voyage".into(),
             players,
-            config: json!({}),
+            config: json!({"voyage":if long {"long"}else{"short"}}),
             rng_seed: 0,
         },
         rng,
@@ -76,15 +84,8 @@ fn submit(
 
 fn start(count: usize, long: bool, seed: u64) -> (Board, TestRng) {
     let mut rng = TestRng(seed);
-    let snapshot = initial(players(count), &mut rng).unwrap();
-    let mut board = Board::decode(snapshot.state.data).unwrap();
-    submit(
-        &mut board,
-        &mut rng,
-        0,
-        "choose_voyage",
-        json!({"voyage": if long {"long"}else{"short"}}),
-    );
+    let snapshot = configured(players(count), &mut rng, long).unwrap();
+    let board = Board::decode(snapshot.state.data).unwrap();
     (board, rng)
 }
 
@@ -108,20 +109,9 @@ fn choose(board: &mut Board, rng: &mut TestRng, seat: Seat, kind: &str, target: 
 
 #[test]
 fn voyage_panels_follow_phase_and_keep_standard_actions_for_each_seat() {
-    let mut rng = TestRng(17);
-    let snapshot = initial(players(5), &mut rng).unwrap();
-    let mut board = Board::decode(snapshot.state.data).unwrap();
-    let spectator = viewer(&board, None);
-    for at_sea in [false, true] {
-        if at_sea {
-            submit(
-                &mut board,
-                &mut rng,
-                0,
-                "choose_voyage",
-                json!({"voyage":"short"}),
-            );
-        }
+    for long in [false, true] {
+        let (board, _) = start(7, long, 17);
+        let spectator = viewer(&board, None);
         let helm = viewer(&board, board.actor());
         for audience in [&helm, &spectator] {
             let view = board.project(audience);
@@ -131,7 +121,7 @@ fn voyage_panels_follow_phase_and_keep_standard_actions_for_each_seat() {
                 panic!("海图下方应为船上事务行");
             };
             let mut stations = children.iter();
-            if at_sea {
+            {
                 assert!(matches!(stations.next(),
                     Some(UiDirective::NamedSandboxPanel { panel_id }) if panel_id == "logbook"));
             }
@@ -140,7 +130,7 @@ fn voyage_panels_follow_phase_and_keep_standard_actions_for_each_seat() {
                 Some(UiDirective::TableScene { .. })
             ));
             if audience.access == ViewerAccess::Player {
-                let expected = if at_sea { "appoint" } else { "choose_voyage" };
+                let expected = "appoint";
                 assert!(
                     view.allowed_actions
                         .iter()
@@ -224,15 +214,20 @@ fn published_counts_and_seed_match_every_player_count() {
             assert_eq!(jobs.len(), count);
             assert!(!jobs.contains(&(Job::Captain as u8)));
             assert_eq!(board.supply(), 40 - 3 * count as u8);
-            assert_eq!(
+            assert!(
                 board
                     .validate(
                         board.id(0),
                         &action("choose_voyage", json!({"voyage":"long"}))
                     )
-                    .is_ok(),
+                    .is_err()
+            );
+            assert_eq!(
+                configured(players(count), &mut TestRng(seed), true).is_ok(),
                 count >= 7
             );
+            assert_eq!(board.stage, Stage::Mate);
+            assert_eq!(board.deck.len(), 19);
         }
     }
     assert_eq!(five_pirates, BTreeSet::from([1, 2]));
@@ -329,7 +324,10 @@ fn package_free_table_projects_chinese_phase_position_and_three_routes() {
         assert_eq!(public["location"], board.position().name(long));
         let routes = public["routes"].as_array().unwrap();
         assert_eq!(routes.len(), 3);
-        for (route, card) in routes.iter().zip([Nav::RedRum, Nav::Uprising, Nav::BlueRum]) {
+        for (route, card) in routes
+            .iter()
+            .zip([Nav::RedRum, Nav::Uprising, Nav::BlueRum])
+        {
             let dest = board.position().advance(long, card);
             assert_eq!(route["place"], dest.name(long));
             assert_eq!(route["hex"], json!([dest.x, dest.y]));
@@ -661,11 +659,26 @@ fn rite_has_no_public_actor_and_does_not_expose_the_initial_cultist_as_a_missing
     choose(&mut board, &mut rng, lead, "convert", initial);
     assert_eq!(left, board.project(&observer));
     assert_eq!(first, board.project(&ordinary));
+    let mut receipts = Vec::new();
     for s in 0..11 {
         if s != lead {
-            submit(&mut board, &mut rng, s, "close_eyes", json!({}));
+            receipts.extend(submit(&mut board, &mut rng, s, "close_eyes", json!({})));
         }
     }
+    let assignment = receipts
+        .iter()
+        .find(|e| e.event_type == "role_converted")
+        .unwrap();
+    assert_eq!(
+        assignment.visibility,
+        VisibilityScope::Players {
+            targets: vec![board.id(initial).into()]
+        }
+    );
+    assert_eq!(
+        assignment.payload["role"],
+        board.project(&viewer(&board, Some(initial))).private_state["role"]
+    );
     assert!(board.crew[initial].met_leader);
     assert_eq!(
         board.project(&viewer(&board, Some(initial))).private_state["leader"],
@@ -1006,7 +1019,11 @@ fn council_returns_to_its_decision_and_muted_seats_can_only_pass() {
             .is_err()
     );
     assert!(!b.log.iter().any(|line| line.contains("上一轮的观察者")));
-    assert!(b.dialogue.iter().any(|line| line.contains("上一轮的观察者")));
+    assert!(
+        b.dialogue
+            .iter()
+            .any(|line| line.contains("上一轮的观察者"))
+    );
     let public = b.project(&viewer(&b, None)).public_state;
     assert!(
         !public["action_history"]

@@ -11,7 +11,11 @@ pub(crate) enum Role {
     Cultist,
 }
 impl Role {
-    pub(crate) const ALL: [Self; 4] = [Self::Sailor, Self::Pirate, Self::Leader, Self::Cultist];
+    /// 本席阵营描述由私密发牌、皈依回执和视角投影共用。
+    pub(crate) fn assignment(self) -> String {
+        format!("你的阵营是{}", self.name())
+    }
+
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Sailor => "水手",

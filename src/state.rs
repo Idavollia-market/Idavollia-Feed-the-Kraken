@@ -13,7 +13,6 @@ pub(crate) type Seat = usize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Stage {
-    Setup,
     Mate,
     Navigator,
     Rally,
@@ -208,7 +207,7 @@ impl Board {
             seats,
             crew,
             long: false,
-            stage: Stage::Setup,
+            stage: Stage::Mate,
             round: 1,
             captain,
             mate: None,
@@ -276,9 +275,18 @@ impl Board {
     }
     pub(crate) fn identities(&self) -> BTreeMap<String, PlayerIdentity> {
         // 皈依只修改船员规则身份。舱室和私密事件始终按具体席位分发。
-        self.seats.iter().map(|seat| (
-            seat.actor_id.clone(), PlayerIdentity { role_id: None, team_id: None }
-        )).collect()
+        self.seats
+            .iter()
+            .map(|seat| {
+                (
+                    seat.actor_id.clone(),
+                    PlayerIdentity {
+                        role_id: None,
+                        team_id: None,
+                    },
+                )
+            })
+            .collect()
     }
     pub(crate) fn positions(&self, emergency: bool) -> Vec<Seat> {
         let others: Vec<_> = self
@@ -299,7 +307,6 @@ impl Board {
             return Some(side.actor());
         }
         match self.stage {
-            Stage::Setup => Some(0),
             Stage::Mate => Some(self.powers.adviser.unwrap_or(self.captain)),
             Stage::FileMate => self.mate,
             Stage::Steer => self.navigator,
@@ -312,7 +319,7 @@ impl Board {
         self.interrupt.is_none()
             && !matches!(
                 self.stage,
-                Stage::Setup | Stage::Vote | Stage::Rite | Stage::Over | Stage::Spyglass
+                Stage::Vote | Stage::Rite | Stage::Over | Stage::Spyglass
             )
     }
     /// 同一阶段的协议标识和中文名。免安装房客直接从投影取得中文名。
@@ -321,7 +328,6 @@ impl Board {
             return ("skill", "人物能力");
         }
         match self.stage {
-            Stage::Setup => ("setup", "选择海图"),
             Stage::Mate => ("mate", "任命中尉"),
             Stage::Navigator => ("navigator", "任命领航员"),
             Stage::Rally => ("rally", "忠诚质询"),

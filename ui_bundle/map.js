@@ -49,13 +49,11 @@ function drawWake() {
 
 function renderChart() {
   const state = view.public_state
-  const setup = view.phase === 'setup'
   const long = state.voyage === 'long'
-  element('navigation').hidden = setup
-  element('voyage').textContent = (setup ? '启航准备' : long ? '长途航线' : '短途航线') + ' · 第 ' + view.round_num + ' 轮'
+  element('navigation').hidden = false
+  element('voyage').textContent = (long ? '长途航线' : '短途航线') + ' · 第 ' + view.round_num + ' 轮'
   element('location').textContent = state.location
   element('summary').textContent = state.summary
-  if (setup) return
   const chart = element('chart')
   const url = assetUrl(long ? 'long' : 'short')
   if (chart.getAttribute('src') !== url) chart.setAttribute('src', url)
@@ -86,7 +84,7 @@ function clearShipMotion() {
 element('chart').addEventListener('load', drawWake)
 mountPanel({
   render: renderChart,
-  controls: () => renderControls(view.allowed_actions.filter((action) => action.action_type === 'choose_voyage')),
+  controls: () => renderControls([]),
   onResize: drawWake,
   onComplete: clearShipMotion,
   onGroup({ cues }, _previousAnchors, speed) {

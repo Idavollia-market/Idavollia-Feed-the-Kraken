@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["voyage"],
+  "properties": {
+    "voyage": {
+      "type": "string",
+      "title": "航线",
+      "default": "short",
+      "oneOf": [
+        { "const": "short", "title": "短途", "description": "使用 19 张导航牌，航程较短。" },
+        { "const": "long", "title": "长途", "description": "使用 23 张导航牌。首次越过补给线时，在船玩家的枪筹补至三枚。" }
+      ]
+    }
+  },
+  "x-atp": {
+    "voyage": {
+      "options": [
+        { "value": "long", "when": { "players": [7, 11] }, "reason": "长途航线至少需要 7 人。" }
+      ]
+    }
+  }
+}
