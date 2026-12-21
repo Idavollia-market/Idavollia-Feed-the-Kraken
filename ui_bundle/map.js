@@ -1,5 +1,5 @@
 /**
- * 海图与船位。海图面板受理开局选图，随后按公开航迹绘制船标和可达海域。
+ * 海图与船位。海图和悬浮日志共用一次投影、草稿连接与演出调度。
  */
 'use strict'
 
@@ -50,10 +50,14 @@ function drawWake() {
 function renderChart() {
   const state = view.public_state
   const long = state.voyage === 'long'
-  element('navigation').hidden = false
+  deck.hidden = false
   element('voyage').textContent = (long ? '长途航线' : '短途航线') + ' · 第 ' + view.round_num + ' 轮'
   element('location').textContent = state.location
-  element('summary').textContent = state.summary
+  const summary = element('summary')
+  summary.textContent = state.summary
+  // 日志收起时，从上一步的行动人提示飞出其他席位的密封牌。
+  if (view.active_speaker_id) summary.dataset.anchor = 'seat:' + view.active_speaker_id
+  else delete summary.dataset.anchor
   const chart = element('chart')
   const url = assetUrl(long ? 'long' : 'short')
   if (chart.getAttribute('src') !== url) chart.setAttribute('src', url)
@@ -67,28 +71,33 @@ function renderChart() {
   const routes = (state.routes ?? []).map((route) => {
     const item = node('span', undefined, 'route')
     const color = { 西: 'west', 北: 'north', 东: 'east' }[route.direction]
-    item.append(node('i', undefined, 'swatch ' + color), route.direction + ' → ' + route.place)
+    item.append(node('i', undefined, 'swatch ' + color), route.direction, node('span', '→'), route.place)
     item.addEventListener('pointerenter', () => { activeRoute = chartPoint(route.hex); drawWake() })
     item.addEventListener('pointerleave', () => { activeRoute = undefined; drawWake() })
     return item
   })
   element('routes').replaceChildren(...routes)
-  drawWake()
+  element('bearings').hidden = !routes.length
 }
 
-function clearShipMotion() {
+function clearMotion() {
   shipAnimation?.cancel()
   shipAnimation = undefined
+  flyers.replaceChildren()
 }
 
 element('chart').addEventListener('load', drawWake)
 mountPanel({
-  render: renderChart,
-  controls: () => renderControls([]),
+  render() {
+    renderChart()
+    renderLogbook()
+  },
+  controls: renderControls,
   onResize: drawWake,
-  onComplete: clearShipMotion,
-  onGroup({ cues }, _previousAnchors, speed) {
-    clearShipMotion()
+  onComplete: clearMotion,
+  onGroup({ cues, anchors }, previousAnchors, speed) {
+    clearMotion()
+    playCards(cues, anchors, previousAnchors)
     const trail = view.public_state.track.map(chartPoint)
     if (trail.length < 2 || !cues.some((cue) => cue.to?.kind === 'instance' && cue.to.id === 'last_course')) return
     shipAnimation = element('ship').animate(

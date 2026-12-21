@@ -108,7 +108,7 @@ fn choose(board: &mut Board, rng: &mut TestRng, seat: Seat, kind: &str, target: 
 }
 
 #[test]
-fn voyage_panels_follow_phase_and_keep_standard_actions_for_each_seat() {
+fn single_voyage_panel_keeps_the_standard_table_and_seat_actions() {
     for long in [false, true] {
         let (board, _) = start(7, long, 17);
         let spectator = viewer(&board, None);
@@ -117,17 +117,9 @@ fn voyage_panels_follow_phase_and_keep_standard_actions_for_each_seat() {
             let view = board.project(audience);
             assert!(matches!(&view.ui_directives[0],
                 UiDirective::NamedSandboxPanel { panel_id } if panel_id == "map"));
-            let UiDirective::Row { children } = &view.ui_directives[1] else {
-                panic!("海图下方应为船上事务行");
-            };
-            let mut stations = children.iter();
-            {
-                assert!(matches!(stations.next(),
-                    Some(UiDirective::NamedSandboxPanel { panel_id }) if panel_id == "logbook"));
-            }
             assert!(matches!(
-                stations.next(),
-                Some(UiDirective::TableScene { .. })
+                &view.ui_directives[1],
+                UiDirective::TableScene { .. }
             ));
             if audience.access == ViewerAccess::Player {
                 let expected = "appoint";
@@ -140,7 +132,6 @@ fn voyage_panels_follow_phase_and_keep_standard_actions_for_each_seat() {
                 assert!(view.allowed_actions.is_empty());
                 assert_eq!(view.private_state, json!({}));
             }
-            assert!(stations.next().is_none());
             assert!(view.ui_directives[2..].iter().all(|item| matches!(
                 item,
                 UiDirective::TargetSelector { .. } | UiDirective::SecretDrawer { .. }

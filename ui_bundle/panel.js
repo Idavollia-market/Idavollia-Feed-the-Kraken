@@ -1,5 +1,5 @@
 /**
- * 《险恶疑航》面板通信与表单。每个 iframe 独立维护该席位的草稿和待确认请求。
+ * 《险恶疑航》面板通信与表单。按当前席位维护草稿和待确认请求。
  */
 'use strict'
 
@@ -139,13 +139,14 @@ function makeOrder(action) {
   return box
 }
 
-function renderControls(offers, showHand = false) {
+function renderControls() {
+  const offers = view.allowed_actions
   const actions = readOnly ? [] : offers.filter(a => !a.payload_schema['x-channel'])
   const controls = actions.map(makeOrder)
   if (!readOnly && actions.length < offers.length) {
     controls.push(node('p', '请在聊天框输入规则发言，并在行动浮条确认。'))
   }
-  if (showHand && !actions.some((action) => ['file', 'steer'].includes(action.action_type)) && view.private_state?.hand?.length) {
+  if (!actions.some((action) => ['file', 'steer'].includes(action.action_type)) && view.private_state?.hand?.length) {
     const cards = node('div', undefined, 'choice-list')
     for (const card of view.private_state.hand) {
       const item = node('span', undefined, 'choice-art')
@@ -155,7 +156,7 @@ function renderControls(offers, showHand = false) {
     }
     controls.unshift(cards)
   }
-  if (showHand && view.private_state?.top) {
+  if (view.private_state?.top) {
     const secret = node('details')
     secret.append(node('summary', '查看本席观察到的顶牌'), node('p', view.private_state.top))
     controls.unshift(secret)

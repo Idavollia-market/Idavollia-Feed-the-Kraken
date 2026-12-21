@@ -7,29 +7,49 @@
   <link rel="stylesheet" href="./panel.css">
 </head>
 <body>
-  <main id="deck">
+  <main id="deck" hidden>
     <header class="masthead">
       <div><p id="voyage"></p><h1 id="location"></h1></div>
-      <p id="summary" aria-live="polite"></p>
+      <button type="button" class="log-toggle" popovertarget="logbook">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>
+        </svg>
+        航海日志
+      </button>
     </header>
-    <div id="controls"></div>
-    <p id="feedback" role="status" hidden></p>
-    <section id="navigation" class="navigation" aria-label="航海图" hidden>
-      <div class="chart">
-        <img id="chart" alt="航线海图">
-        <canvas id="wake" aria-hidden="true"></canvas>
-        <span id="ship" aria-label="当前船位">⛵︎</span>
-      </div>
+    <section class="chart" aria-label="航海图">
+      <img id="chart" alt="航线海图">
+      <canvas id="wake" aria-hidden="true"></canvas>
+      <img id="ship" src="./assets/ship.webp" alt="当前船位" draggable="false">
+    </section>
+    <section class="orders" aria-label="航行与操作">
+      <p id="summary" aria-live="polite"></p>
+      <div id="controls"></div>
+      <p id="feedback" role="status" hidden></p>
+      <div id="course" class="course"></div>
       <details id="bearings" open>
         <summary>可达海域</summary>
         <div id="routes" class="routes"></div>
       </details>
     </section>
+    <aside id="logbook" popover aria-labelledby="log-title">
+      <header>
+        <h2 id="log-title">航海日志</h2>
+        <button type="button" popovertarget="logbook" popovertargetaction="hide" aria-label="关闭航海日志">×</button>
+      </header>
+      <div class="entries">
+        <details id="roster" open><summary>船员与履历</summary><ul id="crew"></ul></details>
+        <details id="journal" open><summary>航海记录</summary><ol id="log"></ol></details>
+        <details id="dialogue"><summary>甲板发言</summary><ol id="dialogue-list"></ol></details>
+      </div>
+    </aside>
+    <div id="flyers" aria-hidden="true"></div>
   </main>
   <script src="./actions.js"></script>
   <script src="./draft.js"></script>
   <script src="./motion-scheduler.js"></script>
   <script src="./panel.js"></script>
+  <script src="./logbook.js"></script>
   <script src="./map.js"></script>
 </body>
 </html>

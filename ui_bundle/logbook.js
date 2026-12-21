@@ -1,19 +1,13 @@
 /**
- * 航海日志与本席操作。使用当前投影里的牌桌锚点，按授权事件绘制入册与揭牌。
+ * 悬浮航海日志与常驻航行计数。按授权事件绘制入册与揭牌。
  */
 'use strict'
 
 const flyers = element('flyers')
 
-function scene() {
-  return view.ui_directives
-    .flatMap((item) => item.component === 'row' ? item.children : [item])
-    .find((item) => item.component === 'table_scene')
-}
-
-function renderCrew() {
+function renderLogbook() {
   const state = view.public_state
-  const table = scene()
+  const table = view.ui_directives.find((item) => item.component === 'table_scene')
   const rows = state.crew.map((crew, index) => {
     const player = view.players[index]
     const item = node('li', undefined, crew.aboard ? '' : 'away')
@@ -39,10 +33,21 @@ function renderCrew() {
   element('dialogue-list').replaceChildren(...dialogue.slice().reverse().map((entry) => node('li', entry)))
   element('dialogue').hidden = dialogue.length === 0
 
-  const pile = node('span', '日志 ' + state.logbook_count)
+  renderCourse(state, table?.zones.find((zone) => zone.id === 'course')?.cards[0])
+}
+
+function counter(label, value) {
+  const stat = node('span', label)
+  stat.append(node('strong', value))
+  return stat
+}
+
+function renderCourse(state, last) {
+  const counts = node('div', undefined, 'counts')
+  const pile = counter('日志牌', state.logbook_count)
   pile.dataset.anchor = 'pile:logbook'
-  const parts = [pile, node('span', '牌库 ' + state.draw_count), node('span', '暗弃 ' + state.discard_count), node('span', '哗变门槛 ' + state.threshold)]
-  const last = table?.zones.find((zone) => zone.id === 'course')?.cards[0]
+  counts.append(pile, counter('牌库', state.draw_count), counter('暗弃', state.discard_count), counter('哗变门槛', state.threshold))
+  const parts = [counts]
   if (last) {
     const shown = node('span')
     shown.dataset.anchor = 'instance:last_course'
@@ -57,17 +62,11 @@ function renderCrew() {
   element('course').replaceChildren(...parts)
 }
 
-mountPanel({
-  render: renderCrew,
-  controls: () => renderControls(view.allowed_actions, true),
-  onComplete: () => flyers.replaceChildren(),
-  onGroup({ cues, anchors }, previousAnchors) {
-    flyers.replaceChildren()
-    for (const cue of cues) {
-      const positions = new Map(anchors)
-      const from = window.AtpSandboxMotion.anchorKey(cue.from)
-      if (previousAnchors.has(from)) positions.set(from, previousAnchors.get(from))
-      window.AtpSandboxMotion.spawnFlyer(flyers, positions, cue, assetUrl)
-    }
-  },
-})
+function playCards(cues, anchors, previousAnchors) {
+  for (const cue of cues) {
+    const positions = new Map(anchors)
+    const from = window.AtpSandboxMotion.anchorKey(cue.from)
+    if (previousAnchors.has(from)) positions.set(from, previousAnchors.get(from))
+    window.AtpSandboxMotion.spawnFlyer(flyers, positions, cue, assetUrl)
+  }
+}

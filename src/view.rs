@@ -180,17 +180,13 @@ impl Board {
         let mine = self.mine(v);
         let offers = mine.map(|s| self.offers(s)).unwrap_or_default();
         let allowed = offers.iter().map(Offer::allowed).collect();
-        let mut ui = vec![UiDirective::NamedSandboxPanel {
-            panel_id: "map".into(),
-        }];
-        let mut stations = Vec::new();
-        {
-            stations.push(UiDirective::NamedSandboxPanel {
-                panel_id: "logbook".into(),
-            });
-        }
-        stations.push(self.table(mine, &offers));
-        ui.push(UiDirective::Row { children: stations });
+        // 日志悬浮于海图内，标准牌桌仍提供手牌、履历和无面板时的交互。
+        let mut ui = vec![
+            UiDirective::NamedSandboxPanel {
+                panel_id: "map".into(),
+            },
+            self.table(mine, &offers),
+        ];
         for o in &offers {
             if o.fields.len() == 1 && o.fields[0].key == "target_id" {
                 ui.push(UiDirective::TargetSelector {

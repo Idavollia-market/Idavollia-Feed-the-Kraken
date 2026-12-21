@@ -145,9 +145,6 @@
   },
   "components": [
     {
-      "component": "row"
-    },
-    {
       "component": "table_scene"
     },
     {
