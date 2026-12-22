@@ -180,13 +180,10 @@ impl Board {
         let mine = self.mine(v);
         let offers = mine.map(|s| self.offers(s)).unwrap_or_default();
         let allowed = offers.iter().map(Offer::allowed).collect();
-        // 日志悬浮于海图内，标准牌桌仍提供手牌、履历和无面板时的交互。
-        let mut ui = vec![
-            UiDirective::NamedSandboxPanel {
-                panel_id: "map".into(),
-            },
-            self.table(mine, &offers),
-        ];
+        // 日志悬浮于海图内，行动通过海图面板与宿主行动浮条完成。
+        let mut ui = vec![UiDirective::NamedSandboxPanel {
+            panel_id: "map".into(),
+        }];
         for o in &offers {
             if o.fields.len() == 1 && o.fields[0].key == "target_id" {
                 ui.push(UiDirective::TargetSelector {
@@ -255,128 +252,6 @@ impl Board {
             ui_directives: ui,
         }
     }
-    fn table(&self, mine: Option<Seat>, offers: &[Offer]) -> UiDirective {
-        let seats = self
-            .crew
-            .iter()
-            .enumerate()
-            .map(|(s, p)| {
-                let shown = p
-                    .resume
-                    .iter()
-                    .enumerate()
-                    .map(|(i, c)| {
-                        let mut card = face(c.kind().asset(), c.kind().name());
-                        card.instance_id = Some(format!("resume:{s}:{i}"));
-                        card
-                    })
-                    .collect();
-                TableSeat {
-                    actor_id: self.id(s).into(),
-                    status: if self.ballot_hidden() {
-                        self.last_vote
-                            .get(s)
-                            .copied()
-                            .flatten()
-                            .filter(|_| self.stage != Stage::Vote)
-                            .map_or_else(|| "密投中".into(), |n| format!("亮筹 {n}"))
-                    } else {
-                        format!("枪筹 {} · 履历 {}", p.guns, p.resume.len())
-                    },
-                    badges: self.badges(s),
-                    dimmed: !p.alive,
-                    concealed: 0,
-                    back_asset: None,
-                    token_asset: None,
-                    shown,
-                    tokens: None,
-                }
-            })
-            .collect();
-        let map = if self.long { "long" } else { "short" };
-        let mut zones = vec![];
-        {
-            let mut chart = face(map, &self.position().name(self.long));
-            chart.detail = Some(self.route_text());
-            chart.instance_id = Some("sea_chart".into());
-            zones.push(zone("chart", TableSlot::Reference, "航海图", vec![chart]));
-            let mut log = face("back", "航海日志");
-            log.face_down = true;
-            let mut pile = zone("logbook", TableSlot::Pile, "航海日志", vec![log]);
-            pile.count = Some(self.logbook_len() as u32);
-            zones.push(pile);
-            if let Some(c) = self.sailed {
-                let mut card = face(c.kind().asset(), c.kind().name());
-                card.instance_id = Some("last_course".into());
-                zones.push(zone("course", TableSlot::Center, "最近航向", vec![card]));
-            }
-        }
-        if let Some(s) = mine {
-            let h = &self.crew[s].hand;
-            if !h.cards.is_empty() {
-                let cards = h
-                    .cards
-                    .iter()
-                    .enumerate()
-                    .map(|(i, c)| {
-                        let mut card = face(c.kind().asset(), c.kind().name());
-                        let id = h.ticket(i);
-                        card.detail = Some(c.kind().effect().into());
-                        card.instance_id = Some(id.clone());
-                        if let Some(o) = offers.iter().find(|o| matches!(o.kind, "file" | "steer"))
-                        {
-                            card.pick = Some(pick(o.kind, "card_id", json!(id)));
-                        }
-                        card
-                    })
-                    .collect();
-                zones.push(zone("hand", TableSlot::Hand, "本席导航牌", cards));
-            }
-            for o in offers.iter().filter(|o| o.kind == "pledge") {
-                let f = &o.fields[0];
-                let cards = f
-                    .values
-                    .iter()
-                    .map(|v| {
-                        let mut c = face("gun", &format!("{} 枚", v));
-                        c.pick = Some(pick(o.kind, f.key, v.clone()));
-                        c
-                    })
-                    .collect();
-                zones.push(zone("choices", TableSlot::Choices, &o.label, cards));
-            }
-        }
-        UiDirective::TableScene {
-            center_note: Some({
-                format!(
-                    "船位：{}　{}",
-                    self.position().name(self.long),
-                    self.route_text()
-                )
-            }),
-            seats,
-            zones,
-        }
-    }
-    fn route_text(&self) -> String {
-        if self.stage == Stage::Over {
-            return self.ending.clone();
-        }
-        [
-            ("西", Nav::RedRum),
-            ("北", Nav::Uprising),
-            ("东", Nav::BlueRum),
-        ]
-        .into_iter()
-        .map(|(s, c)| {
-            format!(
-                "{s} → {}",
-                self.position().advance(self.long, c).name(self.long)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(" / ")
-    }
 }
 fn privileged(v: &ViewerContext) -> bool {
     matches!(
@@ -391,43 +266,5 @@ fn secret(label: String, content: String, asset_id: Option<String>) -> SecretEnt
         label,
         content,
         asset_id,
-    }
-}
-fn pick(kind: &str, field: &str, value: Value) -> TablePick {
-    TablePick {
-        action_type: kind.into(),
-        field: field.into(),
-        value,
-        requires: vec![],
-        target_ids: vec![],
-        primary: true,
-        await_drop: None,
-        hint: None,
-        confirm: Some(true),
-    }
-}
-fn face(asset: &str, label: &str) -> TableCard {
-    TableCard {
-        instance_id: None,
-        asset_id: asset.into(),
-        alt: label.into(),
-        caption: Some(label.into()),
-        detail: None,
-        detail_placement: None,
-        face_down: false,
-        pick: None,
-    }
-}
-fn zone(id: &str, slot: TableSlot, label: &str, cards: Vec<TableCard>) -> TableZone {
-    TableZone {
-        id: id.into(),
-        slot,
-        label: label.into(),
-        when_field: None,
-        count: None,
-        order_field: None,
-        cards,
-        drops: None,
-        tokens: None,
     }
 }

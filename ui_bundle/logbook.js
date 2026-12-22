@@ -4,10 +4,18 @@
 'use strict'
 
 const flyers = element('flyers')
+const navAssets = {
+  '西 · 武装': 'armed',
+  '东 · 缴械': 'disarmed',
+  '西 · 醉酒': 'red_rum',
+  '北 · 教团起义': 'uprising',
+  '西 · 望远镜': 'telescope',
+  '西 · 美人鱼': 'mermaid',
+  '东 · 醉酒': 'blue_rum',
+}
 
 function renderLogbook() {
   const state = view.public_state
-  const table = view.ui_directives.find((item) => item.component === 'table_scene')
   const rows = state.crew.map((crew, index) => {
     const player = view.players[index]
     const item = node('li', undefined, crew.aboard ? '' : 'away')
@@ -17,8 +25,7 @@ function renderLogbook() {
     if (crew.role) labels.push(crew.role)
     if (crew.character) labels.push(crew.character + (crew.used ? '（已用）' : '（可用）'))
     for (const faction of crew.excluded_factions ?? []) labels.push('排除' + faction)
-    const resume = table?.seats.find((seat) => seat.actor_id === crew.id)?.shown || []
-    if (resume.length) labels.push('履历：' + resume.map((card) => card.alt).join('、'))
+    if (crew.resume?.length) labels.push('履历：' + crew.resume.join('、'))
     if (labels.length) name.append(node('small', labels.join(' · '), 'history'))
     const counts = []
     if (crew.guns != null) counts.push('枪筹 ' + crew.guns)
@@ -33,7 +40,7 @@ function renderLogbook() {
   element('dialogue-list').replaceChildren(...dialogue.slice().reverse().map((entry) => node('li', entry)))
   element('dialogue').hidden = dialogue.length === 0
 
-  renderCourse(state, table?.zones.find((zone) => zone.id === 'course')?.cards[0])
+  renderCourse(state)
 }
 
 function counter(label, value) {
@@ -42,16 +49,18 @@ function counter(label, value) {
   return stat
 }
 
-function renderCourse(state, last) {
+function renderCourse(state) {
   const counts = node('div', undefined, 'counts')
   const pile = counter('日志牌', state.logbook_count)
   pile.dataset.anchor = 'pile:logbook'
   counts.append(pile, counter('牌库', state.draw_count), counter('暗弃', state.discard_count), counter('哗变门槛', state.threshold))
   const parts = [counts]
-  if (last) {
+  if (state.last_card) {
     const shown = node('span')
     shown.dataset.anchor = 'instance:last_course'
-    shown.append(artwork(last.asset_id), last.alt)
+    const asset = navAssets[state.last_card]
+    if (asset) shown.append(artwork(asset, state.last_card))
+    shown.append(state.last_card)
     parts.push(shown)
   }
   for (const rite of state.rituals ?? []) {

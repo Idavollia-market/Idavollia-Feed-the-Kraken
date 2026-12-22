@@ -213,5 +213,5 @@ function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
   })
 
   new ResizeObserver(resize).observe(deck)
-  parent.postMessage({ type: 'ready', replaces_table: true }, '*')
+  parent.postMessage({ type: 'ready' }, '*')
 }
