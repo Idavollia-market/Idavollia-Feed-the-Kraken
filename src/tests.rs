@@ -107,6 +107,26 @@ fn choose(board: &mut Board, rng: &mut TestRng, seat: Seat, kind: &str, target: 
     submit(board, rng, seat, kind, payload);
 }
 
+fn stage_components(view: &ProjectedView) -> Vec<&StageComponent> {
+    fn walk<'a>(node: &'a LayoutNode, out: &mut Vec<&'a StageComponent>) {
+        match node {
+            LayoutNode::Item { content, .. } => out.push(content),
+            LayoutNode::Row { children, .. } | LayoutNode::Column { children, .. } => {
+                for child in children {
+                    walk(child, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for dir in &view.ui_directives {
+        if let UiDirective::Layout { root } = dir {
+            walk(root, &mut out);
+        }
+    }
+    out
+}
+
 #[test]
 fn single_voyage_panel_omits_table_scene_and_keeps_seat_actions() {
     for long in [false, true] {
@@ -115,29 +135,46 @@ fn single_voyage_panel_omits_table_scene_and_keeps_seat_actions() {
         let helm = viewer(&board, board.actor());
         for audience in [&helm, &spectator] {
             let view = board.project(audience);
-            assert!(matches!(&view.ui_directives[0],
-                UiDirective::NamedSandboxPanel { panel_id } if panel_id == "map"));
+            assert!(matches!(view.ui_directives.first(), Some(UiDirective::Layout { .. })));
+            let leaves = stage_components(&view);
+            assert_eq!(
+                leaves.len(),
+                1,
+                "应仅包含单个海图沙盒面板"
+            );
+            assert!(matches!(
+                leaves[0],
+                StageComponent::NamedSandboxPanel { panel_id } if panel_id == "map"
+            ));
             assert!(
-                !view
-                    .ui_directives
+                !leaves
                     .iter()
-                    .any(|item| matches!(item, UiDirective::TableScene { .. }))
+                    .any(|item| matches!(item, StageComponent::TableScene { .. }))
             );
             if audience.access == ViewerAccess::Player {
-                let expected = "appoint";
+                let appoint = view
+                    .allowed_actions
+                    .iter()
+                    .find(|action| action.action_type == "appoint")
+                    .expect("船长应可任命中尉");
+                let options = appoint.payload_schema["properties"]["target_id"]["oneOf"]
+                    .as_array()
+                    .expect("目标候选应使用带标题的 oneOf");
+                assert_eq!(options.len(), 6);
                 assert!(
-                    view.allowed_actions
+                    options
                         .iter()
-                        .any(|action| action.action_type == expected)
+                        .all(|entry| entry["const"].is_string() && entry["title"].as_str().is_some_and(|t| !t.is_empty()))
                 );
             } else {
                 assert!(view.allowed_actions.is_empty());
                 assert_eq!(view.private_state, json!({}));
             }
-            assert!(view.ui_directives[1..].iter().all(|item| matches!(
-                item,
-                UiDirective::TargetSelector { .. } | UiDirective::SecretDrawer { .. }
-            )));
+            assert!(
+                view.ui_directives[1..]
+                    .iter()
+                    .all(|item| matches!(item, UiDirective::SecretDrawer { .. }))
+            );
         }
     }
 }

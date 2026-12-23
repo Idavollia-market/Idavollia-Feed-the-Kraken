@@ -181,24 +181,9 @@ impl Board {
         let offers = mine.map(|s| self.offers(s)).unwrap_or_default();
         let allowed = offers.iter().map(Offer::allowed).collect();
         // 日志悬浮于海图内，行动通过海图面板与宿主行动浮条完成。
-        let mut ui = vec![UiDirective::NamedSandboxPanel {
+        let mut ui = vec![layout(item(StageComponent::NamedSandboxPanel {
             panel_id: "map".into(),
-        }];
-        for o in &offers {
-            if o.fields.len() == 1 && o.fields[0].key == "target_id" {
-                ui.push(UiDirective::TargetSelector {
-                    action_type: o.kind.into(),
-                    target_ids: o.fields[0]
-                        .values
-                        .iter()
-                        .filter_map(|v| v.as_str().map(String::from))
-                        .collect(),
-                    min_targets: 1,
-                    max_targets: 1,
-                    confirm: true,
-                });
-            }
-        }
+        }))];
         if mine.is_some() || privileged(v) {
             let seats = mine
                 .map(|s| vec![s])

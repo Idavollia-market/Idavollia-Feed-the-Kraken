@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 pub(crate) struct Field {
     pub(crate) key: &'static str,
     pub(crate) title: &'static str,
-    pub(crate) values: Vec<Value>,
+    pub(crate) values: Vec<(Value, String)>,
 }
 pub(crate) struct Offer {
     pub(crate) kind: &'static str,
@@ -31,7 +31,7 @@ impl Offer {
         label: &str,
         key: &'static str,
         title: &'static str,
-        values: Vec<Value>,
+        values: Vec<(Value, String)>,
     ) -> Self {
         Self {
             kind,
@@ -45,7 +45,17 @@ impl Offer {
             props[f.key] = if f.key == "content" {
                 json!({"type":"string","title":f.title,"minLength":1,"maxLength":320})
             } else {
-                json!({"type":if f.values.first().is_some_and(Value::is_number){"integer"}else{"string"},"enum":f.values,"title":f.title})
+                let value_type = if f.values.first().is_some_and(|(v, _)| v.is_number()) {
+                    "integer"
+                } else {
+                    "string"
+                };
+                let one_of: Vec<Value> = f
+                    .values
+                    .iter()
+                    .map(|(v, label)| json!({"const": v, "title": label}))
+                    .collect();
+                json!({"type":value_type,"oneOf":one_of,"title":f.title})
             };
         }
         let mut payload_schema = json!({"type":"object","properties":props,"required":self.fields.iter().map(|f|f.key).collect::<Vec<_>>(),"additionalProperties":false});
@@ -70,7 +80,7 @@ impl Offer {
                         v.as_str()
                             .is_some_and(|t| !t.trim().is_empty() && t.chars().count() <= 320)
                     } else {
-                        f.values.contains(v)
+                        f.values.iter().any(|(candidate, _)| candidate == v)
                     }
                 })
             })
@@ -78,7 +88,7 @@ impl Offer {
     fn first(&self) -> Option<GameAction> {
         let mut payload = json!({});
         for f in &self.fields {
-            payload[f.key] = f.values.first()?.clone();
+            payload[f.key] = f.values.first()?.0.clone();
         }
         Some(GameAction {
             action_type: self.kind.into(),
@@ -89,13 +99,20 @@ impl Offer {
     }
 }
 impl Board {
+    fn seat_option(&self, s: Seat) -> (Value, String) {
+        let seat = &self.seats[s];
+        (
+            json!(seat.actor_id),
+            format!("{}号 {}", seat.seat_no, seat.display_name),
+        )
+    }
     fn seat_offer(&self, kind: &'static str, label: &str, targets: Vec<Seat>) -> Offer {
         Offer::one(
             kind,
             label,
             "target_id",
             "目标船员",
-            targets.into_iter().map(|s| json!(self.id(s))).collect(),
+            targets.into_iter().map(|s| self.seat_option(s)).collect(),
         )
     }
     fn core_offers(&self, s: Seat) -> Vec<Offer> {
@@ -170,7 +187,7 @@ impl Board {
                     "秘密投入枪筹",
                     "guns",
                     "展示数量",
-                    (min..=max).map(|n| json!(n)).collect(),
+                    (min..=max).map(|n| (json!(n), format!("{n} 枚"))).collect(),
                 )]
             }
             Stage::Count => plain("tally", "结算已展示的枪筹"),
@@ -189,7 +206,7 @@ impl Board {
                     "card_id",
                     "导航牌",
                     (0..hand.cards.len())
-                        .map(|i| json!(hand.ticket(i)))
+                        .map(|i| (json!(hand.ticket(i)), hand.cards[i].kind().name().into()))
                         .collect(),
                 )];
                 if steer {
@@ -233,7 +250,7 @@ impl Board {
                             let targets: Vec<_> = self
                                 .living()
                                 .into_iter()
-                                .map(|i| json!(self.id(i)))
+                                .map(|i| self.seat_option(i))
                                 .collect();
                             let fields = [
                                 ("first", "第一枚"),

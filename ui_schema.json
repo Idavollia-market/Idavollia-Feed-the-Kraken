@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2",
+  "schema_version": "1.3",
   "phase_labels": {
     "mate": "任命中尉",
     "navigator": "任命领航员",
@@ -145,21 +145,13 @@
   },
   "components": [
     {
+      "component": "layout"
+    },
+    {
       "component": "secret_drawer"
     },
     {
       "component": "sandbox_panel"
-    },
-    {
-      "component": "target_selector",
-      "action_types": [
-        "appoint",
-        "strike",
-        "choose_crew",
-        "skill_target",
-        "pay_debt",
-        "convert"
-      ]
     }
   ],
   "assets": {
