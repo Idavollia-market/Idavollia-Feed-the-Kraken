@@ -181,9 +181,12 @@ impl Board {
         let offers = mine.map(|s| self.offers(s)).unwrap_or_default();
         let allowed = offers.iter().map(Offer::allowed).collect();
         // 日志悬浮于海图内，行动通过海图面板与宿主行动浮条完成。
-        let mut ui = vec![layout(item(StageComponent::NamedSandboxPanel {
-            panel_id: "map".into(),
-        }))];
+        let mut ui = vec![layout(
+            item(StageComponent::NamedSandboxPanel {
+                panel_id: "map".into(),
+            })
+            .height(auto()),
+        )];
         if mine.is_some() || privileged(v) {
             let seats = mine
                 .map(|s| vec![s])
