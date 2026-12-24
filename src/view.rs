@@ -211,6 +211,7 @@ impl Board {
                 panel_id: id.into(),
             })
             .key(id)
+            .height(auto())
         };
         let mut details = vec![panel("crew")];
         if !self.log.is_empty() {
@@ -220,7 +221,7 @@ impl Board {
             details.push(panel("dialogue"));
         }
         let mut ui = vec![layout(row([
-            panel("map").height(vh(90)).width(fr(3)).min_width(680),
+            panel("map").width(fr(3)).min_width(680),
             row(details
                 .into_iter()
                 .map(|node| node.width(fr(1)).min_width(288)))

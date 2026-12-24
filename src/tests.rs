@@ -107,6 +107,31 @@ fn choose(board: &mut Board, rng: &mut TestRng, seat: Seat, kind: &str, target: 
     submit(board, rng, seat, kind, payload);
 }
 
+fn stage_components(view: &ProjectedView) -> Vec<&StageComponent> {
+    fn walk<'a>(node: &'a LayoutNode, out: &mut Vec<&'a StageComponent>) {
+        match node {
+            LayoutNode::Item { content, props } => {
+                if matches!(content, StageComponent::NamedSandboxPanel { .. }) {
+                    assert_eq!(props.height, Some(LayoutSize::Auto));
+                }
+                out.push(content);
+            }
+            LayoutNode::Row { children, .. } | LayoutNode::Column { children, .. } => {
+                for child in children {
+                    walk(child, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for dir in &view.ui_directives {
+        if let UiDirective::Layout { root } = dir {
+            walk(root, &mut out);
+        }
+    }
+    out
+}
+
 #[test]
 fn split_voyage_panels_keep_seat_actions() {
     for long in [false, true] {
@@ -115,6 +140,12 @@ fn split_voyage_panels_keep_seat_actions() {
         let helm = viewer(&board, board.actor());
         for audience in [&helm, &spectator] {
             let view = board.project(audience);
+            let leaves = stage_components(&view);
+            assert!(
+                leaves
+                    .iter()
+                    .all(|item| matches!(item, StageComponent::NamedSandboxPanel { .. }))
+            );
             let wire = json!(view.ui_directives);
             assert_eq!(wire[0]["component"], "layout");
             let row = &wire[0]["root"];
@@ -135,12 +166,17 @@ fn split_voyage_panels_keep_seat_actions() {
                 assert_eq!(node["content"]["panel_id"], id);
             }
             if audience.access == ViewerAccess::Player {
-                let expected = "appoint";
-                assert!(
-                    view.allowed_actions
-                        .iter()
-                        .any(|action| action.action_type == expected)
-                );
+                let appoint = view
+                    .allowed_actions
+                    .iter()
+                    .find(|action| action.action_type == "appoint")
+                    .expect("船长应可任命中尉");
+                let options = appoint.payload_schema["properties"]["target_id"]["oneOf"]
+                    .as_array()
+                    .expect("目标候选应使用带标题的 oneOf");
+                assert_eq!(options.len(), 6);
+                assert!(options.iter().all(|entry| entry["const"].is_string()
+                    && entry["title"].as_str().is_some_and(|t| !t.is_empty())));
             } else {
                 assert!(view.allowed_actions.is_empty());
                 assert_eq!(view.private_state, json!({}));

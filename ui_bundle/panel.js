@@ -63,6 +63,12 @@ function choiceLabel(field, value) {
   return playerName(value)
 }
 
+function fieldValues(spec) {
+  if (Array.isArray(spec?.enum)) return spec.enum
+  if (Array.isArray(spec?.oneOf)) return spec.oneOf.map((entry) => entry.const)
+  return null
+}
+
 function makeOrder(action) {
   const kind = action.action_type
   const phase = view.phase_seq
@@ -85,14 +91,15 @@ function makeOrder(action) {
   if (kind === 'jump') box.append(node('p', '两张日志牌将暗弃；你将离船，仍随阵营结算。', 'private-note'))
   function refresh() {
     confirm.disabled = fields.some((key) => {
-      const valid = properties[key].enum
+      const valid = fieldValues(properties[key])
       return valid ? !valid.includes(draft[key]) : !String(draft[key] || '').trim()
     })
   }
   for (const field of fields) {
     const spec = properties[field]
-    if (Array.isArray(spec.enum) && !spec.enum.includes(draft[field])) delete draft[field]
-    if (!spec.enum) {
+    const values = fieldValues(spec)
+    if (values && !values.includes(draft[field])) delete draft[field]
+    if (!values) {
       const input = node('textarea')
       input.setAttribute('aria-label', spec.title)
       input.maxLength = spec.maxLength || 320
@@ -103,20 +110,20 @@ function makeOrder(action) {
       const label = node('label', spec.title, 'field-label')
       const select = node('select')
       select.add(new Option('选择船员', ''))
-      spec.enum.forEach((value, i) => {
+      values.forEach((value, i) => {
         select.add(new Option(choiceLabel(field, value), String(i)))
         if (value === draft[field]) select.value = String(i)
       })
       select.onchange = () => {
         if (select.value === '') delete draft[field]
-        else draft[field] = spec.enum[Number(select.value)]
+        else draft[field] = values[Number(select.value)]
         refresh()
       }
       label.append(select)
       box.append(label)
     } else {
       const list = node('div', undefined, 'choice-list')
-      for (const value of spec.enum) {
+      for (const value of values) {
         const label = choiceLabel(field, value)
         const art = field === 'card_id' ? navigationArt[handCard(value)?.face] : null
         const pick = button(art ? '' : label, () => {
@@ -179,29 +186,46 @@ function renderControls() {
 /** 在页面就绪后订阅宿主。实时对局和复盘都从当前投影重建，切席时丢弃前一席的请求与演出。 */
 function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
   let previousAnchors = new Map()
-  let lastHeight
+  let heightMode = 'auto'
+  let lastHeight = 0
   let speed = 1
+  document.documentElement.dataset.layoutHeight = heightMode
   scheduler = window.AtpSandboxMotion.createSandboxMotionScheduler({
     root: deck,
     onComplete,
     onGroup(group) { onGroup(group, previousAnchors, speed) },
   })
 
-  function resize() {
+  function resize(force) {
     onResize?.()
+    if (heightMode !== 'auto') return
     const height = Math.ceil(deck.getBoundingClientRect().height + document.body.getBoundingClientRect().top)
-    if (height !== lastHeight) parent.postMessage({ type: 'resize', height }, '*')
-    lastHeight = height
+    if (!Number.isFinite(height) || height <= 0) return
+    if (force || lastHeight === 0 || Math.abs(height - lastHeight) >= 2) {
+      lastHeight = height
+      parent.postMessage({ type: 'resize', height }, '*')
+    }
   }
 
   helmDraft = window.connectDraft((state, message) => {
     feedback(message)
     if (!state.action_type) drafts.clear()
     else if (state.payload) drafts.set(state.action_type, { ...state.payload })
-    controls()
+    if (view) controls()
   })
   window.addEventListener('message', ({ source, data }) => {
     if (source !== parent || !data) return
+    if (data.type === 'layout_mode') {
+      heightMode = data.height === 'allocated' ? 'allocated' : 'auto'
+      document.documentElement.dataset.layoutHeight = heightMode
+      if (heightMode === 'auto') {
+        lastHeight = 0
+        requestAnimationFrame(() => resize(true))
+      } else {
+        requestAnimationFrame(() => onResize?.())
+      }
+      return
+    }
     if (data.type !== 'view_sync' || !data.view) return
     const next = data.view
     const nextReadOnly = data.read_only !== false
@@ -220,10 +244,11 @@ function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
     speed = Number.isFinite(data.speed) && data.speed > 0 ? data.speed : 1
     render()
     controls()
+    scheduler.setSpeed(speed)
     scheduler.schedule(data.presentation || null, speed)
-    resize()
+    requestAnimationFrame(() => resize(false))
   })
 
-  new ResizeObserver(resize).observe(deck)
+  new ResizeObserver(() => resize(false)).observe(deck)
   parent.postMessage({ type: 'ready' }, '*')
 }

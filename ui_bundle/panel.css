@@ -11,6 +11,14 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
+html[data-layout-height="allocated"] body {
+  height: var(--usable);
+  overflow: hidden;
+}
+html[data-layout-height="allocated"] main {
+  height: 100%;
+  overflow-y: auto;
+}
 main {
   position: relative;
   display: grid;
@@ -160,6 +168,17 @@ body {
 }
 
 /* 首个沙盒避让舞台工具，后续面板使用宿主的行间距。 */
+/* 自动高度由内容决定，避免视口高度随宿主回写反复变化。 */
+html[data-layout-height="auto"] #deck { height: auto; }
+html[data-layout-height="auto"] #deck .chart { width: 100%; }
+html[data-layout-height="auto"] .orders { overflow: visible; }
+@media (max-width: 679px) {
+  html[data-layout-height="auto"] #deck {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "heading" "chart" "orders";
+  }
+}
 html.secondary { --safe: 0px; }
 #logbook .entries { max-height: 30rem; }
 
