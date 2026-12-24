@@ -85,7 +85,13 @@ impl Nav {
             Self::BlueRum => "东 · 醉酒",
         }
     }
-    #[allow(dead_code)]
+    pub(crate) fn direction(self) -> &'static str {
+        match self {
+            Self::BlueRum | Self::Disarmed => "东",
+            Self::Uprising => "北",
+            _ => "西",
+        }
+    }
     pub(crate) fn effect(self) -> &'static str {
         match self {
             Self::Armed => "领航员从公共储备领取一枚枪筹。",

@@ -118,6 +118,7 @@ impl Board {
                     visibility: VisibilityScope::Public,
                 });
                 self.dialogue.push(format!("{}：{}", self.name(s), content));
+                self.record_speech(s, content);
                 if self.dialogue.len() > 15 {
                     self.dialogue.remove(0);
                 }
@@ -143,6 +144,10 @@ impl Board {
             "tally" => self.tally(events),
             "strike" => {
                 let loser = target();
+                self.tell(
+                    events,
+                    format!("{}排除并列候选{}。", self.name(s), self.name(loser)),
+                );
                 self.tied.retain(|p| *p != loser);
                 self.designated = loser;
                 if self.tied.len() == 1 {
@@ -212,6 +217,9 @@ impl Board {
             }
             _ => unreachable!("只执行动作目录内的动作"),
         }
+        if matches!(self.stage, Stage::Count | Stage::Tie) {
+            self.record_ballot(false, None);
+        }
     }
     fn finish_speech(&mut self, s: Seat) {
         self.completed.push(s);
@@ -232,11 +240,7 @@ impl Board {
         ));
     }
     fn tally(&mut self, events: &mut Vec<NewEvent>) {
-        let value = |s: Seat| {
-            self.votes[s].unwrap_or(0) * if self.powers.doubled == Some(s) { 2 } else { 1 }
-        };
-        let sum: u16 = (0..self.crew.len()).map(|s| u16::from(value(s))).sum();
-        if sum < u16::from(self.threshold()) {
+        if self.vote_total() < u16::from(self.threshold()) {
             self.settle_mutiny(None, events);
             return;
         }
@@ -245,13 +249,13 @@ impl Board {
             .into_iter()
             .filter(|&s| !self.crew[s].mute)
             .collect();
-        let Some(best) = candidates.iter().map(|&s| value(s)).max() else {
+        let Some(best) = candidates.iter().map(|&s| self.vote_points(s)).max() else {
             self.settle_mutiny(None, events);
             return;
         };
         self.tied = candidates
             .into_iter()
-            .filter(|&s| value(s) == best)
+            .filter(|&s| self.vote_points(s) == best)
             .collect();
         if self.tied.len() == 1 {
             self.settle_mutiny(self.tied.first().copied(), events);
@@ -265,6 +269,7 @@ impl Board {
         }
     }
     fn settle_mutiny(&mut self, winner: Option<Seat>, events: &mut Vec<NewEvent>) {
+        self.record_ballot(true, winner);
         for (s, v) in self.votes.iter_mut().enumerate() {
             let paid = v.take().unwrap_or(0);
             let refund = if winner.is_none() || self.powers.refund == Some(s) && winner != Some(s) {

@@ -89,7 +89,7 @@ ul, ol { margin: 4px 0 0; padding: 0; list-style: none; }
 .history { display: block; margin-top: 3px; }
 .status { text-align: right; }
 .away { opacity: .69; }
-#log li, #dialogue-list li { border-left: 1px solid #a48e65; padding: 3px 9px; line-height: 1.4; color: #d7e2db; }
+.news li, #dialogue-list li { border-left: 1px solid #a48e65; padding: 3px 9px; line-height: 1.4; color: #d7e2db; }
 #flyers { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .flyer { position: absolute; width: 46px; height: 58px; object-fit: contain; transform: translate(-50%, -50%); transition: left .29s ease-out, top .29s ease-out; filter: drop-shadow(0 3px 4px #00131999); }
 [hidden] { display: none !important; }
@@ -162,6 +162,37 @@ body {
 /* 首个沙盒避让舞台工具，后续面板使用宿主的行间距。 */
 html.secondary { --safe: 0px; }
 #logbook .entries { max-height: 30rem; }
+
+/* 航向草稿与公开计票共用海图侧栏。小窗口下保留整行结果。 */
+.preview { margin-top: 9px; padding: 8px 10px; background: #09252b; border-left: 2px solid #dcbb7b; color: #d8e6df; line-height: 1.55; font-size: .93rem; }
+.preview strong, .terminal, .tally strong, .tally .elected { color: #ffe0a2; }
+.preview ol { list-style: decimal; padding-left: 1.45em; }
+.preview small { display: block; margin-top: 5px; color: #b4cbc9; }
+#ballot:empty { display: none; }
+.tally { border-block: 1px solid #aa9467; padding: 4px 0; background: #09262e88; }
+.tally summary, .round > summary, .speech summary { font: inherit; font-weight: 600; padding: 8px 4px; }
+.tally summary strong, .round > summary span { float: right; margin-left: 4px; }
+.tally summary::after, .round > summary::after { display: block; content: ''; clear: both; }
+.tally p, .speech p { margin: 2px 5px 8px; color: #c4d8d2; font-size: .91rem; }
+.tally table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: .87rem; }
+.tally th, .tally td { border-top: 1px solid #9bb4af40; padding: 5px 2px; text-align: center; font-weight: normal; }
+.tally th:first-child { width: 34%; text-align: left; padding-left: 5px; }
+.tally th:nth-child(3) { width: 30%; }
+.tally td:last-child { font-weight: bold; }
+.tally thead { color: #bdd4d1; }
+.tally .elected { background: #735c333d; }
+.journal-tools { display: flex; gap: 8px; padding: 12px 14px 0; }
+.journal-tools select { padding: 6px 4px; min-width: 0; }
+#filter { flex: 1; }
+#log { margin: 0; }
+.round { border-bottom: 1px solid #71989363; padding-bottom: 4px; }
+.round > summary span { color: #bcd4ce; font-size: .92rem; }
+.round > summary small { display: block; clear: both; margin-top: 4px; color: #ffe0a2; font-size: .94rem; }
+.team { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: .92rem; margin: 4px 5px 10px; }
+.team span { color: #bad0c9; }
+.news { margin: 9px 0; font-size: .94rem; }
+.speech p { white-space: pre-wrap; }
+.speech b { color: #eed39e; }
 /* 宽于侧栏上限时，面板已移至主桌下方。 */
 @media (min-width: 391px) {
   html:has(#logbook) { --safe: 0px; }

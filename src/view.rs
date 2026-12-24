@@ -143,7 +143,23 @@ impl Board {
             .into_iter()
             .map(|(label, nav)| {
                 let dest = here.advance(self.long, nav);
-                json!({"direction":label,"place":dest.name(self.long),"hex":[dest.x,dest.y]})
+                let mut route =
+                    json!({"direction":label,"place":dest.name(self.long),"hex":[dest.x,dest.y]});
+                if self.long && !here.supplied() && dest.supplied() {
+                    route["supply"] = json!(true);
+                }
+                if let Some(role) = dest.port(self.long) {
+                    route["port"] = json!(if role == Role::Leader {
+                        "教团"
+                    } else {
+                        role.name()
+                    });
+                } else if let Some(site) = dest.site(self.long)
+                    && self.living().len() > 1
+                {
+                    route["site_effect"] = json!(site.effect());
+                }
+                route
             })
             .collect()
         };
@@ -155,10 +171,19 @@ impl Board {
             "captain":self.id(self.captain),"mate":self.mate.map(|s|self.id(s)),"navigator":self.navigator.map(|s|self.id(s)),
             "draw_count":self.deck.len(),"discard_count":self.discard.len(),"logbook_count":self.logbook_len(),
             "threshold":self.threshold(),"last_ballot":self.last_vote,"last_card":self.sailed.map(|c|c.kind().name()),
-            "rituals":self.revealed.iter().map(|r|r.name()).collect::<Vec<_>>(),"action_history":self.log,"dialogue_history":self.dialogue});
+            "rituals":self.revealed.iter().map(|r|r.name()).collect::<Vec<_>>(),"action_history":self.log,"dialogue_history":self.dialogue,
+            "round_history":self.rounds});
         // 牌种是公开规则，只有具体手牌及交接票号属于持牌者。
         if self.round == 1 && self.stage == Stage::Mate {
             v["navigation_reference"] = json!(Nav::ALL.map(|nav| nav.name()));
+        }
+        if matches!(
+            self.stage,
+            Stage::FileCaptain | Stage::FileMate | Stage::Steer
+        ) {
+            v["navigation_rules"] = json!(Nav::ALL.map(|nav| json!({
+                "face":nav.name(), "direction":nav.direction(), "effect":nav.effect()
+            })));
         }
         if self.stage == Stage::Over {
             v["result"] = json!(self.victory());

@@ -17,6 +17,14 @@ pub(crate) enum Site {
     Feed,
 }
 impl Site {
+    pub(crate) fn effect(self) -> &'static str {
+        match self {
+            Self::Search => "船长私查一名船员的身份，该船员免疫皈依。",
+            Self::Flog => "公开排除目标的一个阵营，目标免疫皈依。",
+            Self::Silence => "船长指定一人禁言，之后不能接任船长。",
+            Self::Feed => "船长指定一人离船。若选中领袖，教团立即获胜，后续效果取消。",
+        }
+    }
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Search => "船舱搜查",

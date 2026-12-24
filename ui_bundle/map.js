@@ -52,7 +52,44 @@ function playCards(cues, anchors, previousAnchors) {
 }
 
 let activeRoute
+let selectedRoute
+let cardRoute
 let shipAnimation
+
+function showRoute(route) {
+  activeRoute = route ? chartPoint(route.hex) : undefined
+  for (const item of element('routes').children) {
+    item.setAttribute('aria-pressed', String(item.dataset.direction === route?.direction))
+  }
+  drawWake()
+}
+
+// 仅响应当前手牌草稿，不向宿主发送预览，也不推断密封牌的来源。
+function previewCard(ticket) {
+  const box = element('preview')
+  const face = box && handCard(ticket)?.face
+  const card = face && view.public_state.navigation_rules?.find(rule => rule.face === face)
+  cardRoute = card && view.public_state.routes?.find(r => r.direction === card.direction)
+  if (cardRoute) selectedRoute = undefined
+  showRoute(cardRoute ?? selectedRoute)
+  if (!box) return
+  if (!cardRoute) {
+    box.textContent = '点选导航牌，预览落点和结算顺序。'
+    return
+  }
+  const route = cardRoute
+  const title = node('strong', '预计驶至 ' + route.place)
+  const steps = node('ol')
+  if (route.supply) steps.append(node('li', '越过补给线，在船者补足至三枚枪筹。'))
+  if (route.port) {
+    steps.append(node('li', '抵达终点，' + route.port + '阵营达成目标。跳过牌面效果。', 'terminal'))
+  } else {
+    if (route.site_effect) steps.append(node('li', route.site_effect))
+    steps.append(node('li', card.effect))
+  }
+  box.replaceChildren(title, steps)
+  if (view.phase !== 'steer') box.append(node('small', '密封后，只有此牌最终被选中才会生效。'))
+}
 
 // 将规则六角坐标投到两幅海图的千分比坐标。
 function chartPoint([x, y]) {
@@ -89,9 +126,21 @@ function drawWake() {
   pen.strokeStyle = '#ffe4a7'
   line(trail)
   if (activeRoute) {
-    pen.setLineDash([4, 4])
+    pen.setLineDash([5, 4])
+    pen.lineWidth = Math.max(2, w / 180)
     pen.strokeStyle = '#fff2cb'
     line([trail.at(-1), activeRoute])
+    pen.setLineDash([])
+    pen.beginPath()
+    pen.arc(activeRoute[0] * w / 1000, activeRoute[1] * h / 1000, w * .047, 0, 2 * Math.PI)
+    pen.fillStyle = '#ffda623a'
+    pen.fill()
+    pen.lineWidth *= 2.5
+    pen.strokeStyle = '#123039'
+    pen.stroke()
+    pen.lineWidth /= 2.5
+    pen.strokeStyle = '#ffde80'
+    pen.stroke()
   }
 }
 
@@ -103,7 +152,20 @@ function renderChart() {
   element('location').textContent = state.location
   const summary = element('summary')
   summary.textContent = state.summary
-  // 日志收起时，从上一步的行动人提示飞出其他席位的密封牌。
+  const tally = element('ballot')
+  const rounds = state.round_history ?? []
+  const current = rounds.at(-1)
+  const last = current?.ballot ? current : rounds.at(-2)
+  const counting = current?.ballot && ['亮筹待结算', '并列待排除'].includes(current.ballot.status)
+  const old = tally.firstChild
+  tally.replaceChildren()
+  if (current?.ballot || (last?.ballot?.winner != null && view.phase === 'mate')) {
+    const key = last.round + '-' + last.ballot.status
+    const box = ballotPanel(view, last, old?.dataset.key === key ? old.open : !!counting)
+    box.dataset.key = key
+    tally.append(box)
+  }
+  // 从上一步的行动人提示飞出其他席位的密封牌。
   if (view.active_speaker_id) summary.dataset.anchor = 'seat:' + view.active_speaker_id
   else delete summary.dataset.anchor
   const chart = element('chart')
@@ -116,25 +178,20 @@ function renderChart() {
   marker.style.top = y / 10 + '%'
   marker.title = state.location
   activeRoute = undefined
-  let selectedRoute
+  selectedRoute = undefined
+  cardRoute = undefined
   const routes = (state.routes ?? []).map((route) => {
     const item = node('button', undefined, 'route')
     item.type = 'button'
     item.setAttribute('aria-pressed', 'false')
     const color = { 西: 'west', 北: 'north', 东: 'east' }[route.direction]
     item.append(node('i', undefined, 'swatch ' + color), route.direction, node('span', '→'), route.place)
-    item.addEventListener('pointerenter', () => { activeRoute = chartPoint(route.hex); drawWake() })
-    item.addEventListener('pointerleave', () => {
-      activeRoute = selectedRoute
-      drawWake()
-    })
+    item.dataset.direction = route.direction
+    item.addEventListener('pointerenter', () => showRoute(route))
+    item.addEventListener('pointerleave', () => showRoute(selectedRoute ?? cardRoute))
     item.addEventListener('click', () => {
-      const chosen = item.getAttribute('aria-pressed') === 'false'
-      for (const button of element('routes').children) button.setAttribute('aria-pressed', 'false')
-      item.setAttribute('aria-pressed', String(chosen))
-      selectedRoute = chosen ? chartPoint(route.hex) : undefined
-      activeRoute = selectedRoute
-      drawWake()
+      selectedRoute = cardRoute || selectedRoute === route ? undefined : route
+      showRoute(selectedRoute ?? cardRoute)
     })
     return item
   })
