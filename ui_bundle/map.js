@@ -1,7 +1,55 @@
 /**
- * 海图与船位。海图和悬浮日志共用一次投影、草稿连接与演出调度。
+ * 海图与船位。航行牌和地图在同一面板内调度演出。
  */
 'use strict'
+
+const flyers = element('flyers')
+const navAssets = {
+  '西 · 武装': 'armed',
+  '东 · 缴械': 'disarmed',
+  '西 · 醉酒': 'red_rum',
+  '北 · 教团起义': 'uprising',
+  '西 · 望远镜': 'telescope',
+  '西 · 美人鱼': 'mermaid',
+  '东 · 醉酒': 'blue_rum',
+}
+
+function counter(label, value) {
+  const stat = node('span', label)
+  stat.append(node('strong', value))
+  return stat
+}
+
+function renderCourse(state) {
+  const counts = node('div', undefined, 'counts')
+  const pile = counter('日志牌', state.logbook_count)
+  pile.dataset.anchor = 'pile:logbook'
+  counts.append(pile, counter('牌库', state.draw_count), counter('暗弃', state.discard_count), counter('哗变门槛', state.threshold))
+  const parts = [counts]
+  if (state.last_card) {
+    const shown = node('span')
+    shown.dataset.anchor = 'instance:last_course'
+    const asset = navAssets[state.last_card]
+    if (asset) shown.append(artwork(asset, state.last_card))
+    shown.append(state.last_card)
+    parts.push(shown)
+  }
+  for (const rite of state.rituals ?? []) {
+    const mark = artwork({ '皈依教团': 'conversion', '教团搜查': 'cult_search', '教团军需': 'stash' }[rite], rite)
+    mark.title = mark.alt
+    parts.push(mark)
+  }
+  element('course').replaceChildren(...parts)
+}
+
+function playCards(cues, anchors, previousAnchors) {
+  for (const cue of cues) {
+    const positions = new Map(anchors)
+    const from = window.AtpSandboxMotion.anchorKey(cue.from)
+    if (previousAnchors.has(from)) positions.set(from, previousAnchors.get(from))
+    window.AtpSandboxMotion.spawnFlyer(flyers, positions, cue, assetUrl)
+  }
+}
 
 let activeRoute
 let shipAnimation
@@ -68,12 +116,26 @@ function renderChart() {
   marker.style.top = y / 10 + '%'
   marker.title = state.location
   activeRoute = undefined
+  let selectedRoute
   const routes = (state.routes ?? []).map((route) => {
-    const item = node('span', undefined, 'route')
+    const item = node('button', undefined, 'route')
+    item.type = 'button'
+    item.setAttribute('aria-pressed', 'false')
     const color = { 西: 'west', 北: 'north', 东: 'east' }[route.direction]
     item.append(node('i', undefined, 'swatch ' + color), route.direction, node('span', '→'), route.place)
     item.addEventListener('pointerenter', () => { activeRoute = chartPoint(route.hex); drawWake() })
-    item.addEventListener('pointerleave', () => { activeRoute = undefined; drawWake() })
+    item.addEventListener('pointerleave', () => {
+      activeRoute = selectedRoute
+      drawWake()
+    })
+    item.addEventListener('click', () => {
+      const chosen = item.getAttribute('aria-pressed') === 'false'
+      for (const button of element('routes').children) button.setAttribute('aria-pressed', 'false')
+      item.setAttribute('aria-pressed', String(chosen))
+      selectedRoute = chosen ? chartPoint(route.hex) : undefined
+      activeRoute = selectedRoute
+      drawWake()
+    })
     return item
   })
   element('routes').replaceChildren(...routes)
@@ -90,7 +152,7 @@ element('chart').addEventListener('load', drawWake)
 mountPanel({
   render() {
     renderChart()
-    renderLogbook()
+    renderCourse(view.public_state)
   },
   controls: renderControls,
   onResize: drawWake,

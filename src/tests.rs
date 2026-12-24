@@ -108,21 +108,32 @@ fn choose(board: &mut Board, rng: &mut TestRng, seat: Seat, kind: &str, target: 
 }
 
 #[test]
-fn single_voyage_panel_omits_table_scene_and_keeps_seat_actions() {
+fn split_voyage_panels_keep_seat_actions() {
     for long in [false, true] {
         let (board, _) = start(7, long, 17);
         let spectator = viewer(&board, None);
         let helm = viewer(&board, board.actor());
         for audience in [&helm, &spectator] {
             let view = board.project(audience);
-            assert!(matches!(&view.ui_directives[0],
-                UiDirective::NamedSandboxPanel { panel_id } if panel_id == "map"));
-            assert!(
-                !view
-                    .ui_directives
-                    .iter()
-                    .any(|item| matches!(item, UiDirective::TableScene { .. }))
-            );
+            let wire = json!(view.ui_directives);
+            assert_eq!(wire[0]["component"], "layout");
+            let row = &wire[0]["root"];
+            assert_eq!(row["kind"], "row");
+            let panels = row["children"].as_array().unwrap();
+            assert_eq!(panels.len(), 2);
+            assert_eq!(panels[0]["content"]["panel_id"], "map");
+            let side = panels[1]["children"].as_array().unwrap();
+            let mut expected = vec!["crew"];
+            if !board.log.is_empty() {
+                expected.push("logbook");
+            }
+            if !board.dialogue.is_empty() {
+                expected.push("dialogue");
+            }
+            assert_eq!(side.len(), expected.len());
+            for (node, id) in side.iter().zip(expected) {
+                assert_eq!(node["content"]["panel_id"], id);
+            }
             if audience.access == ViewerAccess::Player {
                 let expected = "appoint";
                 assert!(
@@ -134,10 +145,11 @@ fn single_voyage_panel_omits_table_scene_and_keeps_seat_actions() {
                 assert!(view.allowed_actions.is_empty());
                 assert_eq!(view.private_state, json!({}));
             }
-            assert!(view.ui_directives[1..].iter().all(|item| matches!(
-                item,
-                UiDirective::TargetSelector { .. } | UiDirective::SecretDrawer { .. }
-            )));
+            assert!(
+                view.ui_directives[1..]
+                    .iter()
+                    .all(|item| matches!(item, UiDirective::SecretDrawer { .. }))
+            );
         }
     }
 }

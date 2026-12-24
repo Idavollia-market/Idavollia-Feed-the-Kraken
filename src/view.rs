@@ -180,25 +180,32 @@ impl Board {
         let mine = self.mine(v);
         let offers = mine.map(|s| self.offers(s)).unwrap_or_default();
         let allowed = offers.iter().map(Offer::allowed).collect();
-        // 日志悬浮于海图内，行动通过海图面板与宿主行动浮条完成。
-        let mut ui = vec![UiDirective::NamedSandboxPanel {
-            panel_id: "map".into(),
-        }];
-        for o in &offers {
-            if o.fields.len() == 1 && o.fields[0].key == "target_id" {
-                ui.push(UiDirective::TargetSelector {
-                    action_type: o.kind.into(),
-                    target_ids: o.fields[0]
-                        .values
-                        .iter()
-                        .filter_map(|v| v.as_str().map(String::from))
-                        .collect(),
-                    min_targets: 1,
-                    max_targets: 1,
-                    confirm: true,
-                });
-            }
+        // 控件与航线共享海图草稿，履历和发言记录另设只读面板。
+        let panel = |id: &str| {
+            item(StageComponent::NamedSandboxPanel {
+                panel_id: id.into(),
+            })
+            .key(id)
+        };
+        let mut details = vec![panel("crew")];
+        if !self.log.is_empty() {
+            details.push(panel("logbook"));
         }
+        if !self.dialogue.is_empty() {
+            details.push(panel("dialogue"));
+        }
+        let mut ui = vec![layout(row([
+            panel("map").height(vh(90)).width(fr(3)).min_width(680),
+            row(details
+                .into_iter()
+                .map(|node| node.width(fr(1)).min_width(288)))
+            .collapse(Collapse::Wrap)
+            .gap(GapToken::Md)
+            .key("ship_log")
+            .width(fr(1))
+            .min_width(288)
+            .max_width(390),
+        ]))];
         if mine.is_some() || privileged(v) {
             let seats = mine
                 .map(|s| vec![s])

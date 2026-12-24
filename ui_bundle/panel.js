@@ -177,7 +177,7 @@ function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
 
   function resize() {
     onResize?.()
-    const height = Math.ceil(deck.getBoundingClientRect().height)
+    const height = Math.ceil(deck.getBoundingClientRect().height + document.body.getBoundingClientRect().top)
     if (height !== lastHeight) parent.postMessage({ type: 'resize', height }, '*')
     lastHeight = height
   }
