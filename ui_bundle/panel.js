@@ -129,6 +129,7 @@ function makeOrder(action) {
         const pick = button(art ? '' : label, () => {
           draft[field] = value
           for (const peer of list.children) peer.setAttribute('aria-pressed', String(peer === pick))
+          if (field === 'card_id') previewCard(value)
           refresh()
         }, art ? 'choice-art ' + (field === 'voyage' ? 'voyage' : '') : '')
         pick.setAttribute('aria-pressed', String(draft[field] === value))
@@ -137,6 +138,12 @@ function makeOrder(action) {
         list.append(pick)
       }
       box.append(list)
+      if (field === 'card_id') {
+        const preview = node('div', undefined, 'preview')
+        preview.id = 'preview'
+        preview.setAttribute('aria-live', 'polite')
+        box.append(preview)
+      }
     }
   }
   const buttons = node('div', undefined, 'buttons')
@@ -150,6 +157,9 @@ function renderControls() {
   const offers = view.allowed_actions
   const actions = readOnly ? [] : offers.filter(a => !a.payload_schema['x-channel'])
   const controls = actions.map(makeOrder)
+  if (view.phase === 'vote' && view.private_state?.pledge != null) {
+    controls.unshift(node('p', '本席已密投 ' + view.private_state.pledge + ' 枚，等待统一亮筹。', 'private-note'))
+  }
   if (!readOnly && actions.length < offers.length) {
     controls.push(node('p', '请在聊天框输入规则发言，并在行动浮条确认。'))
   }
@@ -169,6 +179,8 @@ function renderControls() {
     controls.unshift(secret)
   }
   element('controls').replaceChildren(...controls)
+  const order = actions.find(a => ['file', 'steer'].includes(a.action_type))
+  previewCard(order && drafts.get(order.action_type)?.card_id)
 }
 
 /** 在页面就绪后订阅宿主。实时对局和复盘都从当前投影重建，切席时丢弃前一席的请求与演出。 */
@@ -187,7 +199,7 @@ function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
   function resize(force) {
     onResize?.()
     if (heightMode !== 'auto') return
-    const height = Math.ceil(deck.getBoundingClientRect().height)
+    const height = Math.ceil(deck.getBoundingClientRect().height + document.body.getBoundingClientRect().top)
     if (!Number.isFinite(height) || height <= 0) return
     if (force || lastHeight === 0 || Math.abs(height - lastHeight) >= 2) {
       lastHeight = height
@@ -216,7 +228,7 @@ function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
     }
     if (data.type !== 'view_sync' || !data.view) return
     const next = data.view
-    const nextReadOnly = data.read_only === true
+    const nextReadOnly = data.read_only !== false
     const changedViewer = view?.room_id !== next.room_id || view?.viewer_id !== next.viewer_id || readOnly !== nextReadOnly
     if (changedViewer || view.phase_seq !== next.phase_seq) {
       drafts.clear()

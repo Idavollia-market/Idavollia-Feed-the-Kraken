@@ -1,7 +1,7 @@
 schema_version: "1.3"
 plugin_id: "feed_the_kraken"
 name: "险恶疑航"
-version: "0.3.1"
+version: "0.3.2"
 engine_api_version: "^2.0"
 author: "AI Tabletop Engine contributors"
 license: "规则代码 MIT；原作及中文图像归原权利人所有"
@@ -24,13 +24,16 @@ modes:
 capabilities:
   floor_modes: ["sequential", "concurrent"]
   channels: ["turn"]
-  guest_install_required: false
+  guest_install_required: true
 permissions:
   network_access: false
   filesystem_scope: "plugin_assets_ro"
 ui:
   sandbox_bundle:
     panels:
+      crew: { entry: ui_bundle/crew.html }
+      dialogue: { entry: ui_bundle/dialogue.html }
+      logbook: { entry: ui_bundle/logbook.html }
       map:
         entry: "ui_bundle/map.html"
 integrity:

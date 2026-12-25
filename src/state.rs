@@ -2,6 +2,7 @@
 
 use crate::{
     cards::{Card, Job, Ritual, Role},
+    journal::RoundLog,
     map::{Hex, Site},
 };
 use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
@@ -162,6 +163,8 @@ pub(crate) struct Board {
     pub(crate) log: Vec<String>,
     #[serde(default)]
     pub(crate) dialogue: Vec<String>,
+    #[serde(default)]
+    pub(crate) rounds: Vec<RoundLog>,
 }
 impl Board {
     pub(crate) fn new(
@@ -233,6 +236,7 @@ impl Board {
             ending: String::new(),
             log: vec![],
             dialogue: vec![],
+            rounds: vec![],
         }
     }
     pub(crate) fn decode(data: Value) -> Result<Self, AbiError> {
@@ -364,6 +368,7 @@ impl Board {
     }
     pub(crate) fn tell(&mut self, events: &mut Vec<NewEvent>, msg: String) {
         events.push(public("ship_news", json!({"summary":msg})));
+        self.record().news.push(msg.clone());
         self.log.push(msg);
         if self.log.len() > 15 {
             self.log.remove(0);
@@ -401,6 +406,7 @@ impl Board {
             .unwrap_or(self.captain)
     }
     pub(crate) fn next_round(&mut self, who: Seat) {
+        self.record();
         self.round += 1;
         self.stage = Stage::Mate;
         self.captain = who;
@@ -414,6 +420,7 @@ impl Board {
         if self.positions(false).is_empty() {
             self.stage = Stage::Rally;
         }
+        self.record();
     }
     pub(crate) fn end_navigation(&mut self, who: Seat) {
         for p in &mut self.crew {
@@ -437,6 +444,8 @@ impl Board {
         self.winner = Some(team);
         self.ending = reason.into();
         self.stage = Stage::Over;
+        let summary = self.victory().unwrap().summary;
+        self.record().news.push(summary);
     }
     pub(crate) fn victory(&self) -> Option<VictoryResult> {
         let win = self.winner?;

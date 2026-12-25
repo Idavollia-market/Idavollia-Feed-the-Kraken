@@ -7,6 +7,7 @@ extern crate std;
 
 mod actions;
 mod cards;
+mod journal;
 mod map;
 mod navigation;
 mod offers;

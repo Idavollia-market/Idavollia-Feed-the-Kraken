@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN" class="secondary">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>险恶疑航 · 航海记录</title>
+  <link rel="stylesheet" href="./panel.css">
+</head>
+<body>
+  <main id="logbook" aria-labelledby="log-title">
+    <header><h1 id="log-title">航海记录</h1><span id="log-round"></span></header>
+    <div class="journal-tools">
+      <select id="filter" aria-label="按导航队成员筛选"></select>
+      <select id="jump" aria-label="定位轮次"></select>
+    </div>
+    <div class="entries"><ol id="log"></ol></div>
+  </main>
+  <script src="./ballot.js"></script>
+  <script src="./logbook.js"></script>
+</body>
+</html>

@@ -133,29 +133,38 @@ fn stage_components(view: &ProjectedView) -> Vec<&StageComponent> {
 }
 
 #[test]
-fn single_voyage_panel_omits_table_scene_and_keeps_seat_actions() {
+fn split_voyage_panels_keep_seat_actions() {
     for long in [false, true] {
         let (board, _) = start(7, long, 17);
         let spectator = viewer(&board, None);
         let helm = viewer(&board, board.actor());
         for audience in [&helm, &spectator] {
             let view = board.project(audience);
-            assert!(matches!(view.ui_directives.first(), Some(UiDirective::Layout { .. })));
             let leaves = stage_components(&view);
-            assert_eq!(
-                leaves.len(),
-                1,
-                "应仅包含单个海图沙盒面板"
-            );
-            assert!(matches!(
-                leaves[0],
-                StageComponent::NamedSandboxPanel { panel_id } if panel_id == "map"
-            ));
             assert!(
-                !leaves
+                leaves
                     .iter()
-                    .any(|item| matches!(item, StageComponent::TableScene { .. }))
+                    .all(|item| matches!(item, StageComponent::NamedSandboxPanel { .. }))
             );
+            let wire = json!(view.ui_directives);
+            assert_eq!(wire[0]["component"], "layout");
+            let row = &wire[0]["root"];
+            assert_eq!(row["kind"], "row");
+            let panels = row["children"].as_array().unwrap();
+            assert_eq!(panels.len(), 2);
+            assert_eq!(panels[0]["content"]["panel_id"], "map");
+            let side = panels[1]["children"].as_array().unwrap();
+            let mut expected = vec!["crew"];
+            if !board.log.is_empty() {
+                expected.push("logbook");
+            }
+            if !board.dialogue.is_empty() {
+                expected.push("dialogue");
+            }
+            assert_eq!(side.len(), expected.len());
+            for (node, id) in side.iter().zip(expected) {
+                assert_eq!(node["content"]["panel_id"], id);
+            }
             if audience.access == ViewerAccess::Player {
                 let appoint = view
                     .allowed_actions
@@ -166,11 +175,8 @@ fn single_voyage_panel_omits_table_scene_and_keeps_seat_actions() {
                     .as_array()
                     .expect("目标候选应使用带标题的 oneOf");
                 assert_eq!(options.len(), 6);
-                assert!(
-                    options
-                        .iter()
-                        .all(|entry| entry["const"].is_string() && entry["title"].as_str().is_some_and(|t| !t.is_empty()))
-                );
+                assert!(options.iter().all(|entry| entry["const"].is_string()
+                    && entry["title"].as_str().is_some_and(|t| !t.is_empty())));
             } else {
                 assert!(view.allowed_actions.is_empty());
                 assert_eq!(view.private_state, json!({}));
@@ -920,6 +926,163 @@ fn counted(job: Job, pledges: [u8; 6]) -> (Board, TestRng) {
         submit(&mut b, &mut r, index + 1, "pledge", json!({"guns":n}));
     }
     (b, r)
+}
+
+#[test]
+fn ballot_history_separates_shown_stakes_points_and_preserves_the_old_crew() {
+    let (mut b, mut rng) = counted(Job::Troublemaker, [2, 2, 0, 0, 0, 0]);
+    let observer = viewer(&b, None);
+    let history = |board: &Board| board.project(&observer).public_state["round_history"].clone();
+    let before = history(&b);
+    assert_eq!(before[0]["ballot"]["total"], 4);
+    activate(&mut b, &mut rng);
+    targets(&mut b, &mut rng, &[2]);
+    let live = history(&b);
+    assert_eq!(live[0]["ballot"]["points"][2], 4);
+    assert_eq!(live[0]["ballot"]["total"], 6);
+    assert_eq!(live[0]["ballot"]["threshold"], 3);
+    assert!(live[0]["ballot"]["winner"].is_null());
+    submit(&mut b, &mut rng, 0, "tally", json!({}));
+    let log = history(&Board::decode(b.encode().unwrap()).unwrap());
+    assert_eq!(log[0]["captain"], 0);
+    assert_eq!(log[0]["mate"], 1);
+    assert_eq!(log[0]["navigator"], 2);
+    assert_eq!(log[0]["ballot"]["winner"], 2);
+    assert_eq!(log[0]["ballot"]["shown"][2], 2);
+    assert_eq!(log[0]["ballot"]["stakes"][2], 2);
+    assert_eq!(log[0]["ballot"]["points"][2], 4);
+    assert_eq!(log[1]["captain"], 2);
+    assert!(log[1]["ballot"].is_null());
+
+    let (mut b, mut rng) = counted(Job::Peacemaker, [2, 1, 0, 0, 0, 0]);
+    activate(&mut b, &mut rng);
+    targets(&mut b, &mut rng, &[1]);
+    submit(&mut b, &mut rng, 0, "tally", json!({}));
+    let log = history(&b);
+    let result = &log[0]["ballot"];
+    assert_eq!(result["status"], "哗变未成");
+    assert_eq!(result["shown"][1], 2);
+    assert!(result["stakes"][1].is_null());
+    assert_eq!(result["points"][1], 0);
+    assert_eq!(result["total"], 1);
+}
+
+#[test]
+fn tally_tracks_instigator_threshold_and_each_tie_break() {
+    let (mut b, mut rng) = counted(Job::Instigator, [1, 0, 0, 0, 0, 0]);
+    activate(&mut b, &mut rng);
+    targets(&mut b, &mut rng, &[1]);
+    submit(&mut b, &mut rng, 1, "add_all", json!({}));
+    let log = json!(b.rounds);
+    assert_eq!(log[0]["ballot"]["shown"][1], 1);
+    assert_eq!(log[0]["ballot"]["stakes"][1], 3);
+    let (mut b, mut rng) = counted(Job::Firebrand, [1, 1, 1, 0, 0, 0]);
+    activate(&mut b, &mut rng);
+    submit(&mut b, &mut rng, 0, "tally", json!({}));
+    let log = json!(b.rounds);
+    assert_eq!(log[0]["ballot"]["threshold"], 2);
+    assert_eq!(log[0]["ballot"]["tied"], json!([1, 2, 3]));
+    choose(&mut b, &mut rng, 0, "strike", 2);
+    assert_eq!(json!(b.rounds)[0]["ballot"]["tied"], json!([1, 3]));
+    choose(&mut b, &mut rng, 2, "strike", 1);
+    assert_eq!(json!(b.rounds)[0]["ballot"]["winner"], 3);
+}
+
+#[test]
+fn journal_survives_rolling_logs_and_excludes_private_notes_and_sealed_ballots() {
+    let (mut b, mut rng) = start(11, true, 93);
+    let observer = viewer(&b, None);
+    for round in 1..=2 {
+        let c = b.captain;
+        submit(&mut b, &mut rng, c, "open_council", json!({}));
+        for s in 0..11 {
+            submit(
+                &mut b,
+                &mut rng,
+                s,
+                "speak",
+                json!({"content":format!("发言{round}-{s}")}),
+            );
+        }
+        for i in 0..12 {
+            b.tell(&mut vec![], format!("公开记录{round}-{i}"));
+        }
+        if round == 1 {
+            b.next_round(0);
+        }
+    }
+    b.remember(0, "不可公开的私密查验".into(), &mut vec![]);
+    b.stage = Stage::Rally;
+    submit(&mut b, &mut rng, 0, "call_vote", json!({}));
+    let before = b.project(&observer);
+    submit(&mut b, &mut rng, 1, "pledge", json!({"guns":0}));
+    assert_eq!(b.project(&viewer(&b, Some(1))).private_state["pledge"], 0);
+    assert_eq!(before, b.project(&observer));
+    let log = &before.public_state["round_history"];
+    assert!(log[0]["news"].to_string().contains("公开记录1-0"));
+    assert_eq!(log[0]["speech"][0], json!([0, "发言1-0"]));
+    assert_eq!(log[1]["speech"][10], json!([10, "发言2-10"]));
+    assert!(log[1]["ballot"].is_null());
+    assert!(!log.to_string().contains("不可公开"));
+}
+
+#[test]
+fn long_debates_keep_recent_complete_lines_and_round_facts() {
+    let (mut b, _) = start(11, true, 3);
+    let text = "航".repeat(320);
+    for i in 0..12 {
+        for s in 0..11 {
+            b.record_speech(s, &text);
+        }
+        b.next_round(i % 11);
+    }
+    let log = json!(b.rounds);
+    assert_eq!(log[0]["omitted"], 11);
+    assert!(!log[0]["news"].as_array().unwrap().is_empty());
+    assert_eq!(log[11]["speech"][10], json!([10, text]));
+    assert_eq!(log[12]["round"], 13);
+}
+
+#[test]
+fn chart_preview_matches_all_cards_and_special_destinations() {
+    let (mut b, _) = preparing();
+    b.stage = Stage::Steer;
+    let observer = viewer(&b, None);
+    for long in [false, true] {
+        b.long = long;
+        b.track.push(Hex {
+            x: 0,
+            y: if long { 4 } else { 2 },
+        });
+        let public = b.project(&observer).public_state;
+        assert_eq!(public["routes"][0]["hex"], public["routes"][1]["hex"]);
+        assert!(public["routes"][0]["site_effect"].is_string() || long);
+        for (index, nav) in Nav::ALL.into_iter().enumerate() {
+            let rule = &public["navigation_rules"][index];
+            let route = public["routes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["direction"] == rule["direction"])
+                .unwrap();
+            let dest = b.position().advance(long, nav);
+            assert_eq!(route["hex"], json!([dest.x, dest.y]));
+            assert_eq!(rule["effect"], nav.effect());
+        }
+        b.track.push(Hex {
+            x: 0,
+            y: if long { 10 } else { 8 },
+        });
+        let public = b.project(&observer).public_state;
+        assert_eq!(public["routes"][1]["port"], "教团");
+        assert_eq!(public["routes"][0]["port"], "海盗");
+        assert_eq!(public["routes"][2]["port"], "水手");
+        b.track.push(Hex { x: 1, y: 5 });
+        assert_eq!(
+            b.project(&observer).public_state["routes"][1]["supply"] == true,
+            long
+        );
+    }
 }
 
 #[test]

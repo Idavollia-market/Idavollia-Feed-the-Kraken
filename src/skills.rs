@@ -135,9 +135,23 @@ impl Board {
             Job::Gunsmith => self.crew[s].guns -= 1,
             Job::Balancer => self.powers.limited = true,
             Job::Firebrand => self.powers.half = true,
-            Job::Seaman => core::mem::swap(&mut self.mate, &mut self.navigator),
+            Job::Seaman => {
+                core::mem::swap(&mut self.mate, &mut self.navigator);
+                self.tell(
+                    events,
+                    format!(
+                        "交换徽章，{}任中尉，{}任领航员。",
+                        self.name(self.mate.unwrap()),
+                        self.name(self.navigator.unwrap())
+                    ),
+                );
+            }
             Job::Cook => {
                 let next = self.next_captain();
+                self.tell(
+                    events,
+                    format!("主厨触发醉酒，{}接任船长。", self.name(next)),
+                );
                 self.next_round(next);
             }
             Job::Strategist => self.powers.refund = Some(s),

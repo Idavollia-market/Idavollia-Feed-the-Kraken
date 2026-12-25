@@ -113,6 +113,7 @@ impl Board {
         }
     }
     pub(crate) fn deny(&mut self, s: Seat, events: &mut Vec<NewEvent>) {
+        self.record().relief.push(s);
         self.discard.append(&mut self.crew[s].hand.cards);
         self.crew[s].alive = false;
         self.navigator = None;
@@ -134,6 +135,7 @@ impl Board {
         self.sailed = Some(card);
         self.crew[self.captain].resume.push(card);
         self.track.push(to);
+        self.record().course = Some(format!("{} → {}", card.kind().name(), to.name(self.long)));
         events.push(public("ship_sailed",json!({"from":from.point(self.long),"to":to.point(self.long),"card":card.kind().asset(),"seat":self.id(self.captain),"summary":format!("{} → {}",card.kind().name(),to.name(self.long))})));
         self.tell(
             events,
