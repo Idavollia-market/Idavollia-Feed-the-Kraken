@@ -61,6 +61,15 @@ function showRoute(route) {
   for (const item of element('routes').children) {
     item.setAttribute('aria-pressed', String(item.dataset.direction === route?.direction))
   }
+  const info = element('route-detail')
+  if (info) {
+    info.textContent = route ? [
+      route.direction + ' → ' + route.place,
+      route.supply ? '先补给至至少三枚枪筹' : '',
+      route.port ? '终港 · ' + route.port + '阵营目标，跳过牌面效果' :
+        route.site_effect ? '先处理海域行动 · ' + route.site_effect : '随后结算航行牌效果'
+    ].filter(Boolean).join('。') : ''
+  }
   drawWake()
 }
 
@@ -152,16 +161,28 @@ function renderChart() {
   element('location').textContent = state.location
   const summary = element('summary')
   summary.textContent = state.summary
+  if (view.phase === 'over' && state.result?.winner_ids?.length) {
+    summary.append(node('span', '获胜席位 · ' + state.result.winner_ids.map(playerName).join('、'), 'winners'))
+  }
   const tally = element('ballot')
   const rounds = state.round_history ?? []
   const current = rounds.at(-1)
   const last = current?.ballot ? current : rounds.at(-2)
   const counting = current?.ballot && ['亮筹待结算', '并列待排除'].includes(current.ballot.status)
-  const old = tally.firstChild
+  const old = tally.querySelector('details')
   tally.replaceChildren()
   if (current?.ballot || (last?.ballot?.winner != null && view.phase === 'mate')) {
-    const key = last.round + '-' + last.ballot.status
-    const box = ballotPanel(view, last, old?.dataset.key === key ? old.open : !!counting)
+    const key = JSON.stringify([view.room_id,view.viewer_id,last.round,last.ballot.status])
+    const ballot = last.ballot
+    if (counting) {
+      const gap = ballot.threshold - ballot.total
+      const detail = ballot.status === '并列待排除'
+        ? '候选 ' + ballot.tied.map(i => view.players[i].seat_no + '号').join('、') +
+          '。排除一人后，由该人继续排除，直到只剩一人。'
+        : (gap > 0 ? '距门槛还差 ' + gap + ' 票' : '票数已达门槛') + '，人物能力仍可改变结果。'
+      tally.append(node('p', detail, 'ballot-note'))
+    }
+    const box = ballotPanel(view, last, old?.dataset.key === key ? old.open : false)
     box.dataset.key = key
     tally.append(box)
   }
@@ -190,7 +211,7 @@ function renderChart() {
     item.addEventListener('pointerenter', () => showRoute(route))
     item.addEventListener('pointerleave', () => showRoute(selectedRoute ?? cardRoute))
     item.addEventListener('click', () => {
-      selectedRoute = cardRoute || selectedRoute === route ? undefined : route
+      selectedRoute = selectedRoute === route ? undefined : route
       showRoute(selectedRoute ?? cardRoute)
     })
     return item

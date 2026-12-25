@@ -131,6 +131,9 @@ function makeOrder(action) {
           for (const peer of list.children) peer.setAttribute('aria-pressed', String(peer === pick))
           if (field === 'card_id') previewCard(value)
           refresh()
+          if (field === 'card_id' && !confirm.disabled) {
+            confirm.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+          }
         }, art ? 'choice-art ' + (field === 'voyage' ? 'voyage' : '') : '')
         pick.setAttribute('aria-pressed', String(draft[field] === value))
         if (art) pick.append(artwork(art), node('span', label))
@@ -157,13 +160,17 @@ function renderControls() {
   const offers = view.allowed_actions
   const actions = readOnly ? [] : offers.filter(a => !a.payload_schema['x-channel'])
   const controls = actions.map(makeOrder)
-  if (view.phase === 'vote' && view.private_state?.pledge != null) {
+  if (view.phase === 'vote' && actions.some(a => a.action_type === 'pledge')) {
+    controls.unshift(node('p', '有效票合计须达到 ' + view.public_state.threshold +
+      ' 票。哗变未成，退回亮出的枪筹。', 'private-note'))
+  }
+  if (!readOnly && view.phase === 'vote' && view.private_state?.pledge != null) {
     controls.unshift(node('p', '本席已密投 ' + view.private_state.pledge + ' 枚，等待统一亮筹。', 'private-note'))
   }
   if (!readOnly && actions.length < offers.length) {
     controls.push(node('p', '请在聊天框输入规则发言，并在行动浮条确认。'))
   }
-  if (!actions.some((action) => ['file', 'steer'].includes(action.action_type)) && view.private_state?.hand?.length) {
+  if (!readOnly && !actions.some((action) => ['file', 'steer'].includes(action.action_type)) && view.private_state?.hand?.length) {
     const cards = node('div', undefined, 'choice-list')
     for (const card of view.private_state.hand) {
       const item = node('span', undefined, 'choice-art')
@@ -173,7 +180,7 @@ function renderControls() {
     }
     controls.unshift(cards)
   }
-  if (view.private_state?.top) {
+  if (!readOnly && view.private_state?.top) {
     const secret = node('details')
     secret.append(node('summary', '查看本席观察到的顶牌'), node('p', view.private_state.top))
     controls.unshift(secret)
@@ -230,7 +237,8 @@ function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
     const next = data.view
     const nextReadOnly = data.read_only !== false
     const changedViewer = view?.room_id !== next.room_id || view?.viewer_id !== next.viewer_id || readOnly !== nextReadOnly
-    if (changedViewer || view.phase_seq !== next.phase_seq) {
+    const newDecision = changedViewer || view?.phase_seq !== next.phase_seq || view?.phase !== next.phase
+    if (newDecision) {
       drafts.clear()
       feedback('')
     }
@@ -244,6 +252,7 @@ function mountPanel({ render, controls, onGroup, onComplete, onResize }) {
     speed = Number.isFinite(data.speed) && data.speed > 0 ? data.speed : 1
     render()
     controls()
+    if (newDecision) deck.querySelector('.orders')?.scrollTo(0, 0)
     scheduler.setSpeed(speed)
     scheduler.schedule(data.presentation || null, speed)
     requestAnimationFrame(() => resize(false))

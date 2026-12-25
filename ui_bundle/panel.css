@@ -216,3 +216,9 @@ html.secondary { --safe: 0px; }
 @media (min-width: 391px) {
   html:has(#logbook) { --safe: 0px; }
 }
+.ballot-note, #route-detail:not(:empty), .winners {
+  display:block; margin:6px 0; padding:6px 9px;
+  color:#ffe1a1; background:#183b42; border-left:3px solid #daa857;
+  font-size:14px; line-height:1.45; overflow-wrap:anywhere;
+}
+#route-detail:empty {display:none}

@@ -581,6 +581,15 @@ fn sealed_logbook_and_motion_never_identify_the_other_players_card() {
     let private = board.project(&navigator).private_state;
     let own = private["hand"].as_array().unwrap();
     assert_eq!(own.len(), 2);
+    for seat in 0..board.crew.len() {
+        let view = board.project(&viewer(&board, Some(seat)));
+        assert_eq!(view.private_state.get("hand").is_some(), seat == 2);
+        if seat != 2 {
+            for card in own {
+                assert!(!json!(view).to_string().contains(card["card_id"].as_str().unwrap()));
+            }
+        }
+    }
     for card in own {
         let id = card["card_id"].as_str().unwrap();
         assert_ne!(id, ticket);
@@ -1339,5 +1348,32 @@ fn supply_line_and_off_duty_follow_the_printed_player_thresholds() {
         assert_eq!(board.crew[0].rest, n >= 9);
         assert_eq!(board.crew[1].rest, n >= 7);
         assert!(board.crew[2].rest);
+    }
+}
+#[test]
+fn every_port_ends_immediately_and_shows_the_same_winners_to_every_seat() {
+    for long in [false, true] {
+        for (card, team) in [(Card(4), Role::Pirate), (Card(9), Role::Leader), (Card(19), Role::Sailor)] {
+            let (mut board, mut rng) = start(7, long, 22);
+            board.track.push(Hex { x: 0, y: if long { 10 } else { 8 } });
+            board.navigator = Some(2);
+            board.stage = Stage::Steer;
+            let index = board.deck.iter().position(|c| *c == card).unwrap();
+            board.deck.remove(index);
+            board.hand_to(2, vec![card], &mut Vec::new());
+            let id = board.crew[2].hand.ticket(0);
+            submit(&mut board, &mut rng, 2, "steer", json!({"card_id":id}));
+            assert_eq!(board.stage, Stage::Over);
+            assert_eq!(board.winner, Some(team));
+            assert!(board.revealed.is_empty());
+            let expected: Vec<_> = (0..board.crew.len()).filter(|&i| board.crew[i].role.team() == team)
+                .map(|i| board.id(i)).collect();
+            for seat in (0..board.crew.len()).map(Some).chain([None]) {
+                let projected = board.project(&viewer(&board, seat));
+                assert_eq!(projected.public_state["result"]["winner_ids"], json!(expected));
+                assert!(projected.allowed_actions.is_empty());
+                assert!(projected.private_state.get("hand").is_none());
+            }
+        }
     }
 }
